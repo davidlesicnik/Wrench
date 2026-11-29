@@ -1,0 +1,5 @@
+[
+  {"id":1,"year":2021,"make":"Example","model":"Tourer","licensePlate":"TEST-01","soldDate":null,"isElectric":false,"imageLocation":"/images/tourer.png","useHours":false,"odometerUnit":"km"},
+  {"id":2,"year":2024,"make":"Example","model":"Volt","licensePlate":null,"soldDate":" ","isElectric":true,"imageLocation":"/defaults/noimage.png","useHours":false,"odometerUnit":"mi"},
+  {"id":3,"year":2012,"make":"Example","model":"Classic","licensePlate":"TEST-03","soldDate":"2024-04-03","isElectric":false,"imageLocation":null,"useHours":false,"odometerUnit":"km"}
+]
