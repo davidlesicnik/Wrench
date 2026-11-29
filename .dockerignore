@@ -1,0 +1,9 @@
+*
+!package*.json
+!src
+!src/**
+!index.html
+!tsconfig.json
+!server.mjs
+!expenses.mjs
+!upstream.mjs
