@@ -10,8 +10,32 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const sheet = dialog.current!
+    const viewport = window.visualViewport
+    const fields = sheet.querySelector<HTMLDivElement>('.editor-fields')!
+    const updateViewport = () => {
+      if (!viewport) return
+      sheet.style.setProperty('--sheet-viewport-height', `${viewport.height}px`)
+      sheet.style.setProperty('--sheet-viewport-top', `${viewport.offsetTop}px`)
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && fields.contains(focused)) {
+        const fieldBounds = focused.getBoundingClientRect()
+        const scrollBounds = fields.getBoundingClientRect()
+        if (fieldBounds.bottom > scrollBounds.bottom || fieldBounds.top < scrollBounds.top) {
+          fields.scrollTop += fieldBounds.top < scrollBounds.top
+            ? fieldBounds.top - scrollBounds.top - 8
+            : fieldBounds.bottom - scrollBounds.bottom + 8
+        }
+      }
+    }
     sheet.showModal()
-    return () => sheet.close()
+    updateViewport()
+    viewport?.addEventListener('resize', updateViewport)
+    viewport?.addEventListener('scroll', updateViewport)
+    return () => {
+      viewport?.removeEventListener('resize', updateViewport)
+      viewport?.removeEventListener('scroll', updateViewport)
+      sheet.close()
+    }
   }, [])
   const today = todayDate()
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -41,23 +65,29 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
     if (!sending.current) close()
   }}><form onSubmit={submit}>
     <header className="editor-bar">
-      <button className="secondary" type="button" disabled={busy} onClick={close}>{uncertain ? 'Close' : 'Cancel'}</button>
+      <button className="secondary" type="button" autoFocus disabled={busy} onClick={close}>{uncertain ? 'Close' : 'Cancel'}</button>
       <h2 id="expense-title">Add expense</h2>
       <button aria-label="Save expense" disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
     </header>
-    <fieldset disabled={busy || uncertain}>
-      <label>Expense type<select name="type" value={type} onChange={e => setType(e.target.value)}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
-      <label>Date<input type="date" name="date" defaultValue={today} required/></label>
-      <label>Total cost<input type="number" min="0" step=".01" name="cost" required/></label>
-      {type !== 'Tax' && <label>Odometer or hours<input type="number" min="0" step="1" name="odometer" required/></label>}
-      {type === 'Fuel' ? <>
-        <label>Fuel consumed<input type="number" min=".001" step=".001" name="fuelConsumed" required/></label>
-        <label className="check"><input type="checkbox" name="isFillToFull" defaultChecked/>Filled to full</label>
-        <label className="check"><input type="checkbox" name="missedFuelUp"/>Missed fuel-up</label>
-      </> : <label>Description<input name="description" required/></label>}
-      {type === 'Tax' && <label className="check"><input type="checkbox" name="isRecurring"/>Recurring tax</label>}
-      <label>Notes<textarea name="notes" rows={2}/></label>
-    </fieldset>
-    {error && <p role="alert">{error}</p>}
+    {error && <p className="editor-error" role="alert">{error}</p>}
+    <div className="editor-fields">
+      <fieldset disabled={busy || uncertain} aria-label="Expense details">
+        <label>Expense type<select name="type" value={type} onChange={e => setType(e.target.value)}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
+        <label>Date<input type="date" name="date" defaultValue={today} required/></label>
+        <label>Total cost<input type="number" inputMode="decimal" min="0" step=".01" name="cost" required/></label>
+        {type !== 'Tax' && <label>Odometer or hours<input type="number" inputMode="numeric" min="0" step="1" name="odometer" required/></label>}
+        {type === 'Fuel'
+          ? <label>Fuel consumed<input type="number" inputMode="decimal" min=".001" step=".001" name="fuelConsumed" required/></label>
+          : <label>Description<input name="description" required/></label>}
+      </fieldset>
+      {(type === 'Fuel' || type === 'Tax') && <fieldset disabled={busy || uncertain} aria-label="Options">
+        {type === 'Fuel' ? <><label className="check"><input type="checkbox" role="switch" name="isFillToFull" defaultChecked/>Filled to full</label>
+          <label className="check"><input type="checkbox" role="switch" name="missedFuelUp"/>Missed fuel-up</label>
+        </> : <label className="check"><input type="checkbox" role="switch" name="isRecurring"/>Recurring tax</label>}
+      </fieldset>}
+      <fieldset disabled={busy || uncertain}>
+        <label>Notes<textarea name="notes" rows={2}/></label>
+      </fieldset>
+    </div>
   </form></dialog>
 }

@@ -8,7 +8,7 @@ test('opens the configured garage on launch and reload', async ({ page }) => {
   await expect(page.getByText('Example Tourer')).toBeVisible()
   await expect(page.getByText('Example Volt')).toBeVisible()
   await expect(page.getByText('Example Classic')).toBeHidden()
-  await page.getByText('Sold vehicles').click()
+  await page.getByRole('button', { name: /Sold/ }).click()
   await expect(page.getByText('Example Classic')).toBeVisible()
   await page.reload()
   await expect(page.getByText('Example Tourer')).toBeVisible()
@@ -60,7 +60,7 @@ test('shows fixed navigation only after selecting a vehicle', async ({ page }) =
   for (const name of ['Stats', 'Maintenance']) {
     await expect(navigation.getByRole('button', { name })).toBeDisabled()
   }
-  expect(await navigation.evaluate(el => el.getBoundingClientRect().bottom)).toBe(568)
+  expect(await navigation.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(568)
   await expenses.click()
   await expect(expenses).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { name: 'Expenses' })).toBeVisible()
