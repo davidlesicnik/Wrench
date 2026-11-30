@@ -11,6 +11,10 @@ export interface Vehicle {
   odometerUnit?: string | null
 }
 
+export function odometerUnit(vehicle: Vehicle) {
+  return vehicle.useHours ? 'h' : vehicle.odometerUnit?.trim() || 'km'
+}
+
 function isVehicle(value: unknown): value is Vehicle {
   if (!value || typeof value !== 'object') return false
   const v = value as Partial<Vehicle>

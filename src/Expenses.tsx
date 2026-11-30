@@ -1,116 +1,44 @@
 import { Link, useSearchParams } from 'react-router-dom'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { Vehicle } from './vehicles'
-
-import { calendarDate, expenseUrl, money, todayDate, types, useExpenseHistory, type LoadedExpense } from './expenseHistory'
+import { useState } from 'react'
+import { ExpenseActivity } from './ExpenseActivity'
+import { VehiclePanel } from './VehiclePanel'
+import { odometerUnit, type Vehicle } from './vehicles'
+import { calendarDate, formatExpenseAmount, types, useExpenseHistory, type LoadedExpense } from './expenseHistory'
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-export function ExpenseForm({ ios, url, close, saved, modal = ios }: { ios: boolean, url: string, close: () => void, saved: () => void, modal?: boolean }) {
-  const [type, setType] = useState('Fuel')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [uncertain, setUncertain] = useState(false)
-  const sending = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const sheet = dialog.current!
-    if (modal) sheet.showModal()
-    else sheet.show()
-    return () => sheet.close()
-  }, [modal])
-  const today = todayDate()
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (sending.current || uncertain) return
-    const data = new FormData(event.currentTarget)
-    const body = { ...Object.fromEntries(data), isFillToFull: data.has('isFillToFull'), missedFuelUp: data.has('missedFuelUp'), isRecurring: data.has('isRecurring') }
-    sending.current = true
-    setBusy(true)
-    setError('')
-    try {
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (response.ok) { saved(); return }
-      if ([401, 403].includes(response.status)) { setError('The configured key needs permission to add expenses.'); return }
-      if ([400, 413, 422].includes(response.status)) { setError('The expense was rejected. Check the fields and try again.'); return }
-      throw new Error()
-    } catch {
-      setUncertain(true)
-      setError('Save could not be confirmed. Check the expense list before entering it again.')
-    } finally {
-      sending.current = false
-      setBusy(false)
-    }
-  }
-  return <dialog ref={dialog} className="expense-editor" aria-labelledby="expense-title" onCancel={event => {
-    event.preventDefault()
-    if (!sending.current) close()
-  }}><form onSubmit={submit}>
-    <header className="editor-bar">
-      {ios && <button type="button" disabled={busy} onClick={close}>{uncertain ? 'Close' : 'Cancel'}</button>}
-      <h2 id="expense-title">Add expense</h2>
-      {ios && <button aria-label="Save expense" disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>}
-    </header>
-    <fieldset disabled={busy || uncertain}>
-      <label>Expense type<select name="type" value={type} onChange={e => setType(e.target.value)}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
-      <label>Date<input type="date" name="date" defaultValue={today} required/></label>
-      <label>Total cost<input type="number" min="0" step=".01" name="cost" required/></label>
-      {type !== 'Tax' && <label>Odometer or hours<input type="number" min="0" step="1" name="odometer" required/></label>}
-      {type === 'Fuel' ? <>
-        <label>Fuel consumed<input type="number" min=".001" step=".001" name="fuelConsumed" required/></label>
-        <label className="check"><input type="checkbox" name="isFillToFull" defaultChecked/>Filled to full</label>
-        <label className="check"><input type="checkbox" name="missedFuelUp"/>Missed fuel-up</label>
-      </> : <label>Description<input name="description" required/></label>}
-      {type === 'Tax' && <label className="check"><input type="checkbox" name="isRecurring"/>Recurring tax</label>}
-      <label>Notes<textarea name="notes" rows={2}/></label>
-    </fieldset>
-    {error && <p role="alert">{error}</p>}
-    {!ios && <div className="actions"><button disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save expense'}</button>
-      <button className="secondary" type="button" disabled={busy} onClick={close}>{uncertain ? 'Check expenses' : 'Cancel'}</button></div>}
-  </form></dialog>
-}
-
-export function Expenses({ vehicle, ios }: { vehicle: Vehicle, ios: boolean }) {
+export function Expenses({ vehicle }: { vehicle: Vehicle }) {
   const { history, error, refresh } = useExpenseHistory(vehicle.id)
   const [params] = useSearchParams()
   const monthToDate = calendarDate(params.get('through') ?? '')
   const [category, setCategory] = useState('All')
-  const [editing, setEditing] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const addButton = useRef<HTMLButtonElement>(null)
-  function finishEditing() {
-    setEditing(false)
-    refresh()
-    requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }))
-  }
   const all = category === 'All'
   const unavailable = history?.missing.filter(type => all || type === category) ?? []
   const rows = history?.rows.filter(row => (all || row.type === category)
     && (!monthToDate || (row.calendarDate.startsWith(monthToDate.slice(0, 7)) && row.calendarDate <= monthToDate)))
-  return <main>{!ios && <Link to="/">‹ My vehicles</Link>}<h1>{vehicle.make} {vehicle.model}</h1>
-    {editing && <ExpenseForm ios={ios} url={expenseUrl(vehicle.id)} close={finishEditing} saved={() => { setSaved(true); finishEditing() }}/>}
-    {(!editing || ios) && <>
-      <header><h2>Expenses</h2><button ref={addButton} aria-label="Add expense" className="add-expense" onClick={() => { setSaved(false); setEditing(true) }}>{ios ? '+' : 'Add expense'}</button></header>
-      <label className="expense-category">Category
-        <select value={category} onChange={event => setCategory(event.target.value)}>
-          {['All', ...types].map(type => <option key={type}>{type}</option>)}
-        </select>
-      </label>
-      {monthToDate && <p>This month to date · <Link to={`/vehicles/${vehicle.id}/expenses`}>Show all dates</Link></p>}
-      {saved && <p role="status">Expense saved.</p>}
-      {(error || unavailable.length > 0) && <p role="alert">Could not load {error ? 'all' : unavailable.join(', ')} expenses. <button onClick={refresh}>Retry</button></p>}
+  return <VehiclePanel title="Expenses" vehicle={vehicle} refreshExpenses={refresh}>
+    <div className="expenses-content">
+      <div className="expense-filters panel-card">
+        <label className="expense-category">Category
+          <select value={category} onChange={event => setCategory(event.target.value)}>
+            {['All', ...types].map(type => <option key={type}>{type}</option>)}
+          </select>
+        </label>
+        {monthToDate && <p>This month to date · <Link to={`/vehicles/${vehicle.id}/expenses`}>Show all dates</Link></p>}
+      </div>
+      {(error || unavailable.length > 0) && <p role="alert">Could not load {error ? 'all' : unavailable.join(', ')} expenses. <button className="secondary" onClick={refresh}>Retry</button></p>}
       {!error && (!rows ? <p role="status">Loading expenses…</p> :
         !all && unavailable.length ? null :
-        rows.length ? <ExpenseList rows={rows} partial={unavailable.length > 0}/> :
+        rows.length ? <ExpenseList rows={rows} partial={unavailable.length > 0} unit={odometerUnit(vehicle)}/> :
         all ? <p>{unavailable.length ? 'No entries in the available categories.' : monthToDate ? 'No expenses so far this month.' : 'No expenses yet.'}</p> :
-        <div><p>No {category.toLowerCase()} expenses yet.</p>
+        <div className="panel-card expense-empty"><p>No {category.toLowerCase()} expenses yet.</p>
           <button onClick={() => setCategory('All')}>Show all expenses</button>
         </div>)}
-    </>}
-  </main>
+    </div>
+  </VehiclePanel>
 }
 
-function ExpenseList({ rows, partial }: { rows: LoadedExpense[], partial: boolean }) {
+function ExpenseList({ rows, partial, unit }: { rows: LoadedExpense[], partial: boolean, unit: string }) {
   const sections = new Map<string, { entries: LoadedExpense[], cents: number }>()
   for (const row of rows) {
     const month = row.calendarDate.slice(0, 7)
@@ -121,10 +49,8 @@ function ExpenseList({ rows, partial }: { rows: LoadedExpense[], partial: boolea
   }
   return <>{Array.from(sections, ([month, { entries, cents }]) => <section className="expense-section" key={month}>
     <h3><span>{month ? monthName.format(new Date(month + '-01')) : 'Unknown date'}</span>{' '}
-      <span className="expense-total">{partial ? 'Partial total' : 'Total'} {money.format(cents / 100)}</span>
+      <span className="expense-total">{partial ? 'Partial total' : 'Total'} {formatExpenseAmount(cents)}</span>
     </h3>
-    <ul>{entries.map(row => <li className="expense" key={row.type + ':' + row.id}><div>
-      <strong>{row.description || row.type}</strong><small>{row.description ? row.type + ' · ' : ''}{row.date}</small>
-      {row.notes && <p>{row.notes}</p>}</div><b>{money.format(row.cents / 100)}</b></li>)}</ul>
+    <ExpenseActivity rows={entries} unit={unit} showNotes/>
   </section>)}</>
 }

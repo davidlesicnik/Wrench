@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState } from 'react'
+import { formatExpenseAmount, numberValue, type LoadedExpense } from './expenseHistory'
+import { Icon } from './Icon'
+
+const reading = new Intl.NumberFormat()
+const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const longDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+function expenseDate(row: LoadedExpense, formatter: Intl.DateTimeFormat) {
+  return row.calendarDate ? formatter.format(new Date(row.calendarDate)) : row.date || 'Unknown date'
+}
+
+function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string, close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const odometer = numberValue(row.odometer)
+  useEffect(() => {
+    const sheet = dialog.current!
+    sheet.showModal()
+    return () => sheet.close()
+  }, [])
+  return <dialog className="panel-dialog expense-detail" ref={dialog} aria-labelledby="expense-detail-title" onClose={close}>
+    <header><h2 id="expense-detail-title">{row.description || row.type}</h2>
+      <form method="dialog"><button type="submit" className="secondary">Close</button></form>
+    </header>
+    <p>{row.type} · {expenseDate(row, longDate)}</p>
+    <p><strong>{formatExpenseAmount(row.cents)}</strong>{odometer !== null && <> · {reading.format(odometer)} {unit}</>}</p>
+    {row.notes && <p className="expense-notes">{row.notes}</p>}
+  </dialog>
+}
+
+export function ExpenseActivity({ rows, unit, showNotes = false }: {
+  rows: LoadedExpense[]
+  unit: string
+  showNotes?: boolean
+}) {
+  const [selected, setSelected] = useState<LoadedExpense | null>(null)
+  return <>
+    <ul className="expense-activity">{rows.map(row => {
+      const odometer = numberValue(row.odometer)
+      const icon = row.type === 'Fuel' ? 'fuel' : row.type === 'Upgrade' ? 'upgrade' : row.type === 'Tax' ? 'tax' : 'tool'
+      return <li key={row.type + ':' + row.id}><button type="button" onClick={() => setSelected(row)}>
+        <span className={`expense-icon expense-icon-${row.type.toLowerCase()}`}><Icon name={icon}/></span>
+        <span className="expense-copy">
+          <strong>{row.description || row.type}</strong>
+          <small>{expenseDate(row, showNotes ? longDate : shortDate)}{odometer !== null && ` · ${reading.format(odometer)} ${unit}`}</small>
+          {showNotes && row.notes && <span className="expense-notes">{row.notes}</span>}
+        </span>
+        <strong className="expense-cost">{formatExpenseAmount(row.cents)}</strong><Icon name="chevron"/>
+      </button></li>
+    })}</ul>
+    {selected && <ExpenseDetail row={selected} unit={unit} close={() => setSelected(null)}/>}
+  </>
+}
