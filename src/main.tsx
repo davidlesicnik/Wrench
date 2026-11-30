@@ -4,6 +4,7 @@ import { fetchVehicles, type Vehicle } from './vehicles'
 import { BrowserRouter, Link, useLocation } from 'react-router-dom'
 import { Expenses } from './Expenses'
 import { Home } from './Home'
+import { Icon } from './Icon'
 import './theme.css'
 import './style.css'
 
@@ -42,40 +43,32 @@ function LayoutPicker({ layout, selectLayout }: { layout: Layout, selectLayout: 
 
 function Brand({ layoutPicker }: { layoutPicker: ReactNode }) {
   return <div className="masthead"><Link to="/" aria-label="Wrench garage">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m6 7 4 15 6-9 4 9L27 7" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round"/></svg>
+    <img src="/icons/wrench-192.png" alt="" width="32" height="32"/>
     Wrench</Link>
     {layoutPicker}
   </div>
 }
 
 const navigationIcons = {
-  Home: 'm3 10 9-7 9 7 M5 9v11h5v-6h4v6h5V9',
-  Expenses: 'M6 3l2 2 2-2 2 2 2-2 2 2 2-2v18l-2-2-2 2-2-2-2 2-2-2-2 2z M9 9h6 M9 13h6',
-  Stats: 'M4 4v16h16 M8 16v-4 M13 16V8 M18 16V5',
-  Maintenance: 'M21 7a5 5 0 0 1-6.8 4.7l-7.9 8a2.1 2.1 0 1 1-3-3l8-7.9A5 5 0 0 1 17 2l-3 3 1 3 3 1 3-3z'
-}
+  Home: 'home',
+  Expenses: 'receipt',
+  Stats: 'stats',
+  Maintenance: 'tool'
+} as const
 
 function NavigationLabel({ label }: { label: keyof typeof navigationIcons }) {
   return <>
-    <span className="bottom-nav-icon" aria-hidden="true">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d={navigationIcons[label]}/>
-      </svg>
-    </span>
+    <span className="bottom-nav-icon"><Icon name={navigationIcons[label]}/></span>
     <span>{label}</span>
   </>
 }
 
-function BottomNavigation() {
-  const { pathname } = useLocation()
-  const vehicle = vehicleRoute.exec(pathname)
-  const homePath = vehicle && `/vehicles/${vehicle[1]}/home`
-  const expensePath = vehicle ? `/vehicles/${vehicle[1]}/expenses` : '/garage'
+function BottomNavigation({ vehicleId, active }: { vehicleId: number, active: string }) {
+  const vehiclePath = `/vehicles/${vehicleId}`
   return <nav className="bottom-nav" aria-label="Main navigation">
     <div className="bottom-nav-items">
-      {homePath ? <Link to={homePath} aria-current={pathname === homePath ? 'page' : undefined}><NavigationLabel label="Home"/></Link>
-        : <button type="button" disabled><NavigationLabel label="Home"/></button>}
-      <Link to={expensePath} aria-current={pathname === expensePath ? 'page' : undefined}><NavigationLabel label="Expenses"/></Link>
+      <Link to={vehiclePath + '/home'} aria-current={active === 'home' ? 'page' : undefined}><NavigationLabel label="Home"/></Link>
+      <Link to={vehiclePath + '/expenses'} aria-current={active === 'expenses' ? 'page' : undefined}><NavigationLabel label="Expenses"/></Link>
       <button type="button" disabled><NavigationLabel label="Stats"/></button>
       <button type="button" disabled><NavigationLabel label="Maintenance"/></button>
     </div>
@@ -87,12 +80,9 @@ function Card({ vehicle: v }: { vehicle: Vehicle }) {
   return <li className="vehicle"><Link to={`/vehicles/${v.id}/home`}>
     <div className="vehicle-media">{v.photoUrl && !failed
       ? <img className="vehicle-photo" src={v.photoUrl} loading="lazy" alt="" onError={() => setFailed(true)}/>
-      : <div className="placeholder" aria-hidden="true"><svg viewBox="0 0 120 52" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M10 34v-7l12-3 14-13q3-3 10-3h23q6 0 12 5l12 10 13 4q4 1 4 6v4H99m-17 0H41m-17 0H12m18-15h55M51 11l-4 11m16-11 5 11"/>
-          <circle cx="32" cy="36" r="7"/><circle cx="91" cy="36" r="7"/>
-        </svg></div>}</div>
+      : <div className="placeholder"><Icon name={v.isElectric ? 'electricCar' : 'car'}/></div>}</div>
     <div className="vehicle-copy"><strong>{v.make} {v.model}</strong><p>{v.year} {v.licensePlate && <code>{v.licensePlate}</code>} {v.isElectric && 'Electric'}</p></div>
-    <span className="chevron" aria-hidden="true">›</span></Link></li>
+    <span className="chevron"><Icon name="chevron"/></span></Link></li>
 }
 
 function Garage({ vehicles, ios }: { vehicles: Vehicle[], ios: boolean }) {
@@ -135,8 +125,10 @@ function App({ ios }: { ios: boolean }) {
   if (vehicles && match) {
     const vehicle = vehicles.find(v => v.id === Number(match[1]))
     if (!vehicle) return <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>
-    return match[2] === 'home' ? <Home key={vehicle.id} vehicle={vehicle}/>
-      : <Expenses key={vehicle.id} vehicle={vehicle}/>
+    return <>
+      {match[2] === 'home' ? <Home key={vehicle.id} vehicle={vehicle}/> : <Expenses key={vehicle.id} vehicle={vehicle}/>}
+      <BottomNavigation vehicleId={vehicle.id} active={match[2]}/>
+    </>
   }
   if (vehicles) return <Garage vehicles={vehicles} ios={ios}/>
   return <main><h1>My vehicles</h1>{error ? <>
@@ -159,7 +151,7 @@ function Wrench() {
   const ios = (layout === 'auto' ? deviceLayout : layout) === 'ios'
   const layoutPicker = <LayoutPicker layout={layout} selectLayout={selectLayout}/>
   return <>{!inVehicle && <Brand layoutPicker={layoutPicker}/>}
-    <App ios={ios}/><BottomNavigation/></>
+    <App ios={ios}/></>
 }
 
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Wrench/></BrowserRouter>)
