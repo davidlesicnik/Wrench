@@ -22,13 +22,14 @@ function readTheme(): Theme {
 }
 
 const initialTheme = readTheme()
+const expenseRoute = /^\/vehicles\/(\d+)\/expenses$/
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.platform = theme === 'auto' ? deviceTheme : theme
 }
 applyTheme(initialTheme)
 
 function Brand({ theme, selectTheme, ios }: { theme: Theme, selectTheme: (value: Theme) => void, ios: boolean }) {
-  const inVehicle = useLocation().pathname.startsWith('/vehicles/')
+  const inVehicle = expenseRoute.test(useLocation().pathname)
   return <div className="masthead">{ios && inVehicle ? <Link className="back-link" to="/">‹ My vehicles</Link> : <Link to="/" aria-label="Wrench garage">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m6 7 4 15 6-9 4 9L27 7" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round"/></svg>
     Wrench</Link>}
@@ -40,6 +41,19 @@ function Brand({ theme, selectTheme, ios }: { theme: Theme, selectTheme: (value:
       </select>
     </label>
   </div>
+}
+
+function BottomNavigation() {
+  const { pathname } = useLocation()
+  const expensePath = expenseRoute.test(pathname) ? pathname : '/garage'
+  return <nav className="bottom-nav" aria-label="Main navigation">
+    <div className="bottom-nav-items">
+      <button type="button" disabled>Home</button>
+      <Link to={expensePath} aria-current={pathname === expensePath ? 'page' : undefined}>Expenses</Link>
+      <button type="button" disabled>Stats</button>
+      <button type="button" disabled>Maintenance</button>
+    </div>
+  </nav>
 }
 
 function Card({ vehicle: v }: { vehicle: Vehicle }) {
@@ -88,7 +102,7 @@ function App({ ios }: { ios: boolean }) {
     })
     return () => controller.abort()
   }, [attempt])
-  const match = /^\/vehicles\/(\d+)\/expenses$/.exec(location.pathname)
+  const match = expenseRoute.exec(location.pathname)
   if (vehicles && match) {
     const vehicle = vehicles.find(v => v.id === Number(match[1]))
     return vehicle ? <Expenses key={vehicle.id} vehicle={vehicle} ios={ios}/> : <main><h1>Vehicle unavailable</h1><a href="/">Back to garage</a></main>
@@ -111,7 +125,7 @@ function Wrench() {
     } catch { /* Keep the selection for this session. */ }
   }
   const ios = (theme === 'auto' ? deviceTheme : theme) === 'ios'
-  return <><Brand theme={theme} selectTheme={selectTheme} ios={ios}/><App ios={ios}/></>
+  return <><Brand theme={theme} selectTheme={selectTheme} ios={ios}/><App ios={ios}/><BottomNavigation/></>
 }
 
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Wrench/></BrowserRouter>)

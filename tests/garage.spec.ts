@@ -37,3 +37,23 @@ test('loads the authenticated car picture and falls back when it is unavailable'
   await page.reload()
   await expect(car.locator('.placeholder')).toBeVisible()
 })
+
+test('keeps the bottom navigation available with only Expenses enabled', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' })
+  const expenses = navigation.getByRole('link', { name: 'Expenses' })
+  for (const name of ['Home', 'Stats', 'Maintenance']) {
+    await expect(navigation.getByRole('button', { name })).toBeDisabled()
+  }
+  await expenses.click()
+  await expect(page).toHaveURL(/\/garage$/)
+  await expect(expenses).toHaveAttribute('aria-current', 'page')
+  const vehicle = page.getByRole('link', { name: /Example Volt/ })
+  await vehicle.scrollIntoViewIfNeeded()
+  expect(await navigation.evaluate(el => el.getBoundingClientRect().bottom)).toBe(568)
+  await vehicle.click()
+  await expect(expenses).toHaveAttribute('href', '/vehicles/2/expenses')
+  await expect(expenses).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Expenses' })).toBeVisible()
+})

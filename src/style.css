@@ -10,6 +10,8 @@
   --action: light-dark(#225f45, #acd6b9);
   --on-action: light-dark(#fff, #133722);
   --radius: 20px;
+  --bottom-nav-height: calc(3.5rem + env(safe-area-inset-bottom));
+  scroll-padding-bottom: var(--bottom-nav-height);
   background: var(--canvas); color: var(--ink);
 }
 :root[data-platform=ios] {
@@ -25,7 +27,7 @@
   --radius: 15px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; padding-bottom: var(--bottom-nav-height); }
 main, .masthead { max-width: 58rem; margin: auto; padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right)); }
 main { padding-block: clamp(1.5rem,4vw,3rem) max(3rem, env(safe-area-inset-bottom)); }
 .masthead { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; padding-top: max(.8rem, env(safe-area-inset-top)); padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
@@ -91,6 +93,21 @@ button:disabled { opacity: .6; }
 
 .theme-picker { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .875rem; }
 .theme-picker select { width: auto; min-height: 44px; border-color: var(--line); cursor: pointer; }
+
+.bottom-nav {
+  position: fixed; z-index: 2; inset: auto 0 0;
+  padding: .35rem max(.5rem, env(safe-area-inset-right)) calc(.35rem + env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
+  background: var(--paper); border-top: 1px solid var(--line);
+}
+.bottom-nav-items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 44rem; margin: auto; }
+.bottom-nav-items :is(a, button) {
+  display: grid; place-items: center; min-height: 44px; padding: .15rem; border-radius: var(--radius);
+  background: transparent; color: var(--muted); font-size: .75rem; line-height: 1.2; font-weight: 650;
+  text-align: center; text-decoration: none; overflow-wrap: anywhere;
+}
+.bottom-nav-items button:disabled { cursor: default; }
+.bottom-nav-items a { color: var(--action); }
+.bottom-nav-items a:is(:hover, [aria-current=page]) { background: var(--tint); }
 
 .expense-editor[open] { display: contents; color: inherit; }
 [data-platform=ios] .masthead {
