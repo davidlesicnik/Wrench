@@ -43,7 +43,7 @@ export function Expenses({ vehicle, expenses, search }: {
       </div>
       {(error || unavailable.length > 0) && <p role="alert">Could not load {error ? 'all' : unavailable.join(', ')} expenses. <button className="secondary" onClick={refresh}>Retry</button></p>}
       {!error && (!rows ? <p role="status">Loading expenses…</p> :
-        !all && unavailable.length ? null :
+        !all && unavailable.length && !rows.length ? null :
         rows.length ? <ExpenseList rows={rows} partial={unavailable.length > 0} unit={odometerUnit(vehicle)}/> :
         all ? <p>{unavailable.length ? 'No entries in the available categories.' : monthToDate ? 'No expenses so far this month.' : 'No expenses yet.'}</p> :
         <div className="panel-card expense-empty"><p>No {category.toLowerCase()} expenses yet.</p>
@@ -58,12 +58,12 @@ function ExpenseList({ rows, partial, unit }: { rows: LoadedExpense[], partial: 
     const month = row.calendarDate.slice(0, 7)
     const section = sections.get(month) ?? { entries: [], cents: 0 }
     section.entries.push(row)
-    section.cents += row.cents
+    if (!row.pendingConfirmation) section.cents += row.cents
     sections.set(month, section)
   }
   return <>{Array.from(sections, ([month, { entries, cents }]) => <section className="expense-section" key={month}>
     <h3><span>{month ? monthName.format(new Date(month + '-01')) : 'Unknown date'}</span>{' '}
-      <span className="expense-total">{partial ? 'Partial total' : 'Total'} {formatExpenseAmount(cents)}</span>
+      <span className="expense-total">{partial || entries.some(row => row.pendingConfirmation) ? 'Partial total' : 'Total'} {formatExpenseAmount(cents)}</span>
     </h3>
     <ExpenseActivity rows={entries} unit={unit} showNotes/>
   </section>)}</>

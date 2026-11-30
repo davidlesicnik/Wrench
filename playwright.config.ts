@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test'
 const baseURL = 'http://127.0.0.1:4191'
 export default defineConfig({
   testDir: './tests',
-  use: { baseURL },
+  use: { baseURL, serviceWorkers: 'block' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     { name: 'webkit', use: { browserName: 'webkit' } }

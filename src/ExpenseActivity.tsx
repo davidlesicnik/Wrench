@@ -60,7 +60,7 @@ export function ExpenseActivity({ rows, unit, showNotes = false }: {
         <span className={`expense-icon expense-icon-${row.type.toLowerCase()}`}><Icon name={icon}/></span>
         <span className="expense-copy">
           <strong>{row.description || row.type}</strong>
-          <small>{expenseDate(row, showNotes ? longDate : shortDate)}{odometer !== null && ` · ${reading.format(odometer)} ${unit}`}</small>
+          <small>{row.pendingConfirmation && 'Upload unconfirmed · '}{expenseDate(row, showNotes ? longDate : shortDate)}{odometer !== null && ` · ${reading.format(odometer)} ${unit}`}</small>
           {showNotes && row.notes && <span className="expense-notes">{row.notes}</span>}
         </span>
         <strong className="expense-cost">{formatExpenseAmount(row.cents)}</strong><Icon name="chevron"/>

@@ -1,7 +1,7 @@
 import { requestUpstream } from './upstream.mjs'
 const families = { Fuel: 'gas', Service: 'service', Repair: 'repair', Upgrade: 'upgrade', Tax: 'tax' }
 
-function formFor(input, vehicleId) {
+export function formFor(input, vehicleId) {
   if (!input || !Object.hasOwn(families, input.type)) return
   const { type, date, cost, odometer, description, fuelConsumed, notes } = input
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))

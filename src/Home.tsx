@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExpenseActivity } from './ExpenseActivity'
 import { Icon } from './Icon'
 import { formatExpenseAmount as money, todayDate, useExpenseHistory } from './expenseHistory'
-import { fuelConsumption, homeOverview, nextMaintenance } from './homeOverview'
+import { fuelConsumption, homeOverview } from './homeOverview'
 import { consumptionUnit, odometerUnit, type Vehicle } from './vehicles'
+
+import { workLabel, type MaintenanceData } from './maintenanceData'
 
 const reading = new Intl.NumberFormat()
 const consumption = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -12,29 +13,8 @@ const month = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC
 const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const longDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
-function useReminders(vehicleId: number) {
-  const [rows, setRows] = useState<Record<string, unknown>[] | null>(null)
-  const [error, setError] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    async function load() {
-      try {
-        const response = await fetch(`/api/vehicles/${vehicleId}/reminders`, { signal: controller.signal })
-        if (!response.ok) throw new Error()
-        const rows: Record<string, unknown>[] = await response.json()
-        if (!controller.signal.aborted) setRows(rows)
-      } catch { if (!controller.signal.aborted) setError(true) }
-    }
-    void load()
-    return () => controller.abort()
-  }, [vehicleId, attempt])
-  return { rows, error, retry: () => { setError(false); setAttempt(a => a + 1) } }
-}
-
-export function Home({ vehicle, expenses }: { vehicle: Vehicle, expenses: ReturnType<typeof useExpenseHistory> }) {
+export function Home({ vehicle, expenses, reminders }: { vehicle: Vehicle, expenses: ReturnType<typeof useExpenseHistory>, reminders: MaintenanceData }) {
   const { history, error, refresh } = expenses
-  const reminders = useReminders(vehicle.id)
   const today = todayDate()
   const expensesPath = `/vehicles/${vehicle.id}/expenses`
   const overview = history && !error ? homeOverview(history.rows, today) : null
@@ -43,7 +23,9 @@ export function Home({ vehicle, expenses }: { vehicle: Vehicle, expenses: Return
   const fuelUnit = consumptionUnit(vehicle)
   const fuelAvailable = overview && !history?.missing.includes('Fuel')
   const fuel = fuelAvailable ? fuelConsumption(overview.recorded, vehicle.useHours ? 1 : 100) : null
-  const reminder = reminders.rows && nextMaintenance(reminders.rows, mileage?.value ?? null)
+  const reminder = reminders.snapshot?.rows[0]
+  const remaining = reminder?.remaining ?? null
+  const overdue = reminders.snapshot?.rows.filter(row => row.urgency === 3).length ?? 0
   const partial = Boolean(history?.missing.length)
   const difference = overview ? overview.fuelCents + overview.otherCents - overview.previousCents : 0
 
@@ -66,17 +48,20 @@ export function Home({ vehicle, expenses }: { vehicle: Vehicle, expenses: Return
       </section>
 
       <section className="panel-card" aria-labelledby="home-maintenance-title">
-        <h2 id="home-maintenance-title">Next maintenance</h2>
-        {reminders.error ? <p>Could not load reminders. <button className="secondary" onClick={reminders.retry}>Retry reminders</button></p>
+        <h2 id="home-maintenance-title"><Link className="home-maintenance-link" to={`/vehicles/${vehicle.id}/maintenance`}>Next maintenance<Icon name="chevron"/></Link></h2>
+        {overdue > 0 && <p className="maintenance-destructive">{overdue} overdue</p>}
+        {[...new Set(reminders.work.map(workLabel))].map(label => <p className="home-note" key={label}>{label}</p>)}
+        {reminders.error && reminders.snapshot && <p className="home-note">Showing saved reminders</p>}
+        {reminders.error && !reminders.snapshot ? <p>Could not load reminders. <button className="secondary" onClick={reminders.refresh}>Retry reminders</button></p>
           : reminder ? <>
-            <p className="home-reminder">{reminder.title}</p>
+            <p className="home-reminder">{reminder.description}</p>
             <p className="home-note">{[
-              reminder.date && `Due ${longDate.format(new Date(reminder.date))}`,
-              reminder.remaining !== null
-                ? (reminder.remaining < 0 ? `${reading.format(-reminder.remaining)} ${unit} overdue` : reminder.remaining === 0 ? 'Due now' : `${reading.format(reminder.remaining)} ${unit} remaining`)
-                : reminder.target !== null && `At ${reading.format(reminder.target)} ${unit}`
+              reminder.dueDate && `Due ${longDate.format(new Date(reminder.dueDate))}`,
+              remaining !== null
+                ? (remaining < 0 ? `${reading.format(-remaining)} ${unit} overdue` : remaining === 0 ? 'Due now' : `${reading.format(remaining)} ${unit} remaining`)
+                : reminder.dueOdometer !== null && `At ${reading.format(reminder.dueOdometer)} ${unit}`
             ].filter(Boolean).join(' · ')}</p>
-          </> : <p className="home-note">{reminders.rows ? 'No scheduled maintenance' : 'Loading reminders…'}</p>}
+          </> : <p className="home-note">{reminders.snapshot ? 'No scheduled maintenance' : 'Loading reminders…'}</p>}
       </section>
 
       <section className="panel-card" aria-labelledby="home-fuel-title">

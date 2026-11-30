@@ -6,10 +6,11 @@ import { playHaptic } from './haptics'
 import { expenseUrl } from './expenseHistory'
 import type { Vehicle } from './vehicles'
 
-export function VehiclePanel({ title, vehicle, refreshExpenses, children }: {
+export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, children }: {
   title: string
   vehicle: Vehicle
   refreshExpenses: () => void
+  addReminder?: () => void
   children: ReactNode
 }) {
   const { key } = useLocation()
@@ -67,8 +68,8 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, children }: {
     <header className="panel-toolbar" ref={toolbar} data-compact={compact}>
       <Link to="/" className="toolbar-button" aria-label="My vehicles"><Icon name="back"/></Link>
       <span className="toolbar-title" aria-hidden="true">{title}</span>
-      <button className="toolbar-button toolbar-add" aria-label="Add expense" ref={addButton}
-        onClick={openEditor}>
+      <button className="toolbar-button toolbar-add" aria-label={addReminder ? "Add reminder" : "Add expense"} ref={addButton}
+        onClick={addReminder ?? openEditor}>
         <Icon name="plus"/>
       </button>
     </header>

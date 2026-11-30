@@ -10,6 +10,12 @@ Wrench opens directly to the garage of one LubeLogger instance. Docker Compose c
 
 Run `docker compose up -d` after changing the connection settings. Use `docker compose down` to stop Wrench.
 
-Compose binds to loopback. Everyone with access to Wrench can view the configured garage and add expenses with the configured key. Put authentication on your reverse proxy before sharing it outside the host. The API key stays in the container environment.
+Compose binds to loopback. Everyone with access to Wrench can use the configured key’s garage, expense, and maintenance permissions. Put authentication on your reverse proxy before sharing it outside the host. The API key stays in the container environment.
+
+## Maintenance
+
+Open a vehicle and select **Maintenance**. An Editor key can create and update reminders and record services. Permanent removal requires delete permission. If LubeLogger uses a decimal comma, set `LUBELOGGER_DECIMAL_SEPARATOR=,` for linked service costs.
+
+Use HTTPS for offline use outside localhost. Open the vehicle while connected to cache its reminders. Edits, reschedules, removals, and linked services can then be saved offline. Reopen Wrench when connected to sync pending work. Creating a new reminder requires a connection.
 
 [Garage contract](docs/garage-contract.md) · [Migration plan](docs/superpowers/plans/2026-11-29-wrench-pwa.md)

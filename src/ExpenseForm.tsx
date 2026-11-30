@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { todayDate, types } from './expenseHistory'
 import { playHaptic } from './haptics'
 import { Switch } from './Switch'
@@ -8,8 +8,12 @@ function formValues(form: HTMLFormElement) {
   return JSON.stringify(Array.from(new FormData(form)))
 }
 
-export function ExpenseForm({ url, close, saved }: { url: string, close: () => void, saved: () => void }) {
-  const [type, setType] = useState('Fuel')
+export function ExpenseForm({ url, close, saved, linked }: {
+  url?: string, close: () => void, saved: () => void,
+  linked?: { description: string, fields: ReactNode, submit: (form: FormData) => Promise<void> }
+}) {
+  const [type, setType] = useState(linked ? 'Service' : 'Fuel')
+  const [removal, setRemoval] = useState<FormData | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -63,6 +67,7 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
 
   function requestDismiss(fromSwipe = false) {
     if (sending.current || confirmDiscard) return
+    if (removal) { setRemoval(null); return }
     const fields = form.current!
     if (uncertain || (formValues(fields) === initialValues.current
       && !Array.from(fields.querySelectorAll('input')).some(input => input.validity.badInput))) {
@@ -88,12 +93,19 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
     event.preventDefault()
     if (sending.current || uncertain) return
     const data = new FormData(event.currentTarget)
+    if (linked && data.get('reminderAction') === 'remove') { setRemoval(data); return }
+    await send(data)
+  }
+
+  async function send(data: FormData) {
+    if (sending.current) return
     const body = { ...Object.fromEntries(data), isFillToFull: data.has('isFillToFull'), missedFuelUp: data.has('missedFuelUp'), isRecurring: data.has('isRecurring') }
     sending.current = true
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      if (linked) { await linked.submit(data); saved(); return }
+      const response = await fetch(url!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       if (response.ok) { saved(); return }
       if ([401, 403].includes(response.status)) {
         reportSaveProblem('The configured key needs permission to add expenses.')
@@ -104,7 +116,8 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
         return
       }
       throw new Error()
-    } catch {
+    } catch (cause) {
+      if (linked) { reportSaveProblem(cause instanceof Error ? cause.message : 'Could not save on this device.'); return }
       setUncertain(true)
       reportSaveProblem('Save could not be confirmed. Check the expense list before entering it again.', 'warning')
     } finally {
@@ -113,30 +126,31 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
     }
   }
   return <dialog ref={dialog} className="panel-dialog expense-editor"
-    aria-labelledby={confirmDiscard ? 'discard-title' : 'expense-title'} onCancel={event => {
+    aria-labelledby={confirmDiscard || removal ? 'discard-title' : 'expense-title'} onCancel={event => {
       event.preventDefault()
-      if (confirmDiscard) setConfirmDiscard(false)
+      if (removal) setRemoval(null)
+      else if (confirmDiscard) setConfirmDiscard(false)
       else requestDismiss()
     }}>
-  <form ref={form} hidden={confirmDiscard} onSubmit={submit}>
+  <form ref={form} hidden={confirmDiscard || removal !== null} onSubmit={submit}>
     <header className="editor-bar sheet-swipe-area" {...swipe}>
       <button className="secondary" type="button" autoFocus disabled={busy} onClick={() => requestDismiss()}>{uncertain ? 'Close' : 'Cancel'}</button>
-      <h2 id="expense-title">Add expense</h2>
-      <button aria-label="Save expense" disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
+      <h2 id="expense-title">{linked ? "Record service" : "Add expense"}</h2>
+      <button aria-label={linked ? "Save on this device" : "Save expense"} disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
     </header>
     {error && <p className="editor-error" role="alert">{error}</p>}
     <div className="editor-fields">
       <fieldset disabled={busy || uncertain} aria-label="Expense details">
-        <label>Expense type<select name="type" value={type} onChange={event => {
+        {!linked && <label>Expense type<select name="type" value={type} onChange={event => {
           playHaptic('selection')
           setType(event.target.value)
-        }}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
+        }}>{types.map(t => <option key={t}>{t}</option>)}</select></label>}
         <label>Date<input type="date" name="date" defaultValue={today} required/></label>
         <label>Total cost<input type="number" inputMode="decimal" min="0" step=".01" name="cost" required/></label>
         {type !== 'Tax' && <label>Odometer or hours<input type="number" inputMode="numeric" min="0" step="1" name="odometer" required/></label>}
         {type === 'Fuel'
           ? <label>Fuel consumed<input type="number" inputMode="decimal" min=".001" step=".001" name="fuelConsumed" required/></label>
-          : <label>Description<input name="description" required/></label>}
+          : <label>Description<input name="description" defaultValue={linked?.description} required/></label>}
       </fieldset>
       {(type === 'Fuel' || type === 'Tax') && <fieldset disabled={busy || uncertain} aria-label="Options">
         {type === 'Fuel' ? <><Switch label="Filled to full" name="isFillToFull" defaultChecked/>
@@ -146,8 +160,17 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
       <fieldset disabled={busy || uncertain}>
         <label>Notes<textarea name="notes" rows={2}/></label>
       </fieldset>
+      {linked && <fieldset disabled={busy}>{linked.fields}</fieldset>}
     </div>
   </form>
+  {removal && <section className="discard-prompt">
+    <h2 id="discard-title">Permanently remove reminder?</h2>
+    <p>{linked?.description} and its recurring schedule will be removed after the service syncs.</p>
+    <div className="discard-actions">
+      <button className="secondary" type="button" autoFocus onClick={() => setRemoval(null)}>Keep editing</button>
+      <button className="discard-button" type="button" onClick={() => { setRemoval(null); void send(removal) }}>Remove permanently</button>
+    </div>
+  </section>}
   {confirmDiscard && <section className="discard-prompt">
     <h2 id="discard-title">Discard expense?</h2>
     <p>Your changes will be lost.</p>

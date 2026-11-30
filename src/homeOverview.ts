@@ -1,4 +1,4 @@
-import { calendarDate, numberValue, type LoadedExpense } from './expenseHistory'
+import { numberValue, type LoadedExpense } from './expenseHistory'
 
 export function homeOverview(rows: LoadedExpense[], today: string) {
   const [year, month, day] = today.split('-').map(Number)
@@ -56,28 +56,4 @@ export function fuelConsumption(rows: LoadedExpense[], factor: number) {
     pending = 0
   }
   return { points, latest: points.at(-1)?.value ?? null, average: points.length ? total / points.length : null }
-}
-
-const urgencyOrder = ['noturgent', 'urgent', 'veryurgent', 'pastdue']
-
-export function nextMaintenance(rows: Record<string, unknown>[], mileage: number | null) {
-  return rows.flatMap(row => {
-    const field = (key: string) => row[key] ?? row[key[0].toUpperCase() + key.slice(1)]
-    const metric = String(field('userMetric') ?? field('metric')).toLowerCase()
-    const urgency = urgencyOrder.indexOf(String(field('urgency')).toLowerCase())
-    const date = metric === 'odometer' ? '' : calendarDate(String(field('dueDate')))
-    const target = metric === 'date' ? null : numberValue(field('dueOdometer'))
-    if (!['date', 'odometer', 'both'].includes(metric)
-      || (metric !== 'odometer' && (!date || date.startsWith('0001-')))
-      || (metric !== 'date' && target === null)) return []
-    const remaining = target === null ? null : numberValue(field('dueDistance')) ?? (mileage === null ? null : target - mileage)
-    const description = field('description')
-    return [{
-      date, target, remaining, urgency, id: numberValue(field('id')) ?? 0,
-      title: typeof description === 'string' && description.trim() ? description : 'Maintenance reminder'
-    }]
-  }).sort((a, b) => b.urgency - a.urgency
-    || (a.date || '9999').localeCompare(b.date || '9999')
-    || (a.remaining ?? Infinity) - (b.remaining ?? Infinity)
-    || a.id - b.id)[0]
 }

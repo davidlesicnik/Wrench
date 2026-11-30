@@ -33,13 +33,13 @@ test('moves one selection lens between tabs and respects reduced motion', async 
   expect(Math.abs((await lens.boundingBox())!.x - (await home.boundingBox())!.x)).toBeLessThan(1)
 })
 
-test('drags the selection lens and snaps only to available tabs', async ({ page }) => {
+test('drags the selection lens and snaps to Maintenance', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 })
   await page.goto('/vehicles/7/home')
   const nav = page.getByRole('navigation', { name: 'Main navigation' })
   const lens = nav.locator('.bottom-nav-lens')
   const home = nav.getByRole('link', { name: 'Home' })
-  const stats = nav.getByRole('link', { name: 'Stats' })
+  const maintenance = nav.getByRole('link', { name: 'Maintenance' })
   const { x, y, width, height } = (await home.boundingBox())!
   const centerX = x + width / 2
   const centerY = y + height / 2
@@ -51,8 +51,8 @@ test('drags the selection lens and snaps only to available tabs', async ({ page 
   await expect.poll(async () => (await lens.boundingBox())!.x).toBeLessThan(x + width * 2)
   await page.mouse.move(centerX + width * 3, centerY, { steps: 6 })
   await page.mouse.up()
-  await expect(stats).toHaveAttribute('aria-current', 'page')
-  await expect.poll(async () => Math.abs((await lens.boundingBox())!.x - (await stats.boundingBox())!.x)).toBeLessThan(1)
+  await expect(maintenance).toHaveAttribute('aria-current', 'page')
+  await expect.poll(async () => Math.abs((await lens.boundingBox())!.x - (await maintenance.boundingBox())!.x)).toBeLessThan(1)
 })
 
 test('lets scrolling content show through the glass and respects increased contrast', async ({ page }) => {

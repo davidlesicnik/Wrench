@@ -13,7 +13,7 @@ type Expense = {
   isFillToFull?: boolean | string | null
   missedFuelUp?: boolean | string | null
 }
-export type LoadedExpense = Expense & { calendarDate: string, cents: number }
+export type LoadedExpense = Expense & { calendarDate: string, cents: number, pendingConfirmation?: boolean }
 type History = { rows: LoadedExpense[], missing: string[] }
 
 export function numberValue(value: unknown) {

@@ -1,5 +1,7 @@
 import { requestUpstream } from './upstream.mjs'
-import { expenses, vehicleRecords } from './expenses.mjs'
+import { createHash } from 'node:crypto'
+import { maintenance } from './maintenance.mjs'
+import { expenses } from './expenses.mjs'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 
@@ -9,6 +11,7 @@ if (!apiKey || !['http:', 'https:'].includes(base.protocol) || base.username || 
   throw new Error('Set LUBELOGGER_URL and LUBELOGGER_API_KEY in Compose.')
 }
 base.pathname = base.pathname.replace(/\/*$/, '/')
+const scope = createHash('sha256').update(base.href + '\n' + apiKey).digest('hex')
 const endpoint = new URL('api/vehicles', base)
 
 let photoUrls = new Map()
@@ -27,17 +30,12 @@ createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   const match = /^\/api\/vehicles\/([1-9]\d*)\/expenses$/.exec(req.url)
   if (match) return expenses(req, res, match[1], base, apiKey)
-  if (req.method !== 'GET') return res.writeHead(405, { Allow: 'GET' }).end()
-  const reminders = /^\/api\/vehicles\/([1-9]\d*)\/reminders$/.exec(req.url)
-  if (reminders) {
-    try {
-      const rows = await vehicleRecords('reminders', reminders[1], base, {
-        headers: { 'x-api-key': apiKey, 'culture-invariant': 'true' }
-      })
-      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(rows))
-    } catch { res.writeHead(502).end() }
-    return
+  const maintenanceRoute = /^\/api\/vehicles\/([1-9]\d*)\/(reminders|odometer|maintenance-service)(?:\/([1-9]\d*))?$/.exec(req.url)
+  if (maintenanceRoute && (!maintenanceRoute[3] || maintenanceRoute[2] === 'reminders')) {
+    return maintenance(req, res, maintenanceRoute[1], maintenanceRoute[2], maintenanceRoute[3], base, apiKey, scope)
   }
+  if (req.method !== 'GET') return res.writeHead(405, { Allow: 'GET' }).end()
+  if (req.url === '/api/manage-lubelogger') return res.writeHead(302, { Location: base.href }).end()
   const photo = /^\/api\/vehicles\/([1-9]\d*)\/photo$/.exec(req.url)
   if (photo) {
     const url = photoUrls.get(photo[1])
@@ -51,6 +49,7 @@ createServer(async (req, res) => {
     return
   }
   if (req.url === '/api/vehicles') {
+    res.setHeader('X-Wrench-Garage', scope)
     try {
       const upstream = await requestUpstream(endpoint, {
         headers: { 'x-api-key': apiKey }
@@ -74,9 +73,10 @@ createServer(async (req, res) => {
   const path = req.url?.split('?')[0]
   const bundle = /^\/assets\/[\w.-]+\.(js|css)$/.exec(path)
   const staticType = bundle ? (bundle[1] === 'js' ? 'text/javascript' : 'text/css')
+    : path === '/maintenance-worker.js' ? 'text/javascript'
     : path === '/manifest.webmanifest' ? 'application/manifest+json'
       : /^\/icons\/wrench-(192|512)\.png$/.test(path) ? 'image/png' : null
-  if (!staticType && !['/', '/login', '/garage'].includes(path) && !/^\/vehicles\/[1-9]\d*\/(home|expenses|stats)$/.test(path)) return res.writeHead(404).end()
+  if (!staticType && !['/', '/login', '/garage'].includes(path) && !/^\/vehicles\/[1-9]\d*\/(home|expenses|stats|maintenance)$/.test(path)) return res.writeHead(404).end()
   try {
     const body = await readFile(new URL('dist' + (staticType ? path : '/index.html'), import.meta.url))
     const type = staticType ?? 'text/html'

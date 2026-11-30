@@ -5,4 +5,5 @@ services:
       - "127.0.0.1:4180:8080"
     environment:
       LUBELOGGER_URL: ${LUBELOGGER_URL:?Set the LubeLogger base URL}
+      LUBELOGGER_DECIMAL_SEPARATOR: ${LUBELOGGER_DECIMAL_SEPARATOR:-.}
       LUBELOGGER_API_KEY: ${LUBELOGGER_API_KEY:?Set a LubeLogger API key}
