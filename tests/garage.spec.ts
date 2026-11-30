@@ -57,9 +57,8 @@ test('shows fixed navigation only after selecting a vehicle', async ({ page }) =
   const icon = await expenses.locator('svg').boundingBox()
   const label = await expenses.getByText('Expenses', { exact: true }).boundingBox()
   expect(icon!.y + icon!.height).toBeLessThan(label!.y)
-  for (const name of ['Stats', 'Maintenance']) {
-    await expect(navigation.getByRole('button', { name })).toBeDisabled()
-  }
+  await expect(navigation.getByRole('link', { name: 'Stats' })).toHaveAttribute('href', '/vehicles/2/stats')
+  await expect(navigation.getByRole('button', { name: 'Maintenance' })).toBeDisabled()
   expect(await navigation.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(568)
   await expenses.click()
   await expect(expenses).toHaveAttribute('aria-current', 'page')

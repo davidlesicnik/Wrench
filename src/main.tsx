@@ -4,13 +4,14 @@ import { fetchVehicles, type Vehicle } from './vehicles'
 import { BrowserRouter, Link, useLocation } from 'react-router-dom'
 import { Expenses } from './Expenses'
 import { Home } from './Home'
+import { Statistics } from './Statistics'
 import { useExpenseHistory } from './expenseHistory'
 import { VehiclePanel } from './VehiclePanel'
 import { Icon } from './Icon'
 import './theme.css'
 import './style.css'
 
-const vehicleRoute = /^\/vehicles\/([1-9]\d*)\/(home|expenses)$/
+const vehicleRoute = /^\/vehicles\/([1-9]\d*)\/(home|expenses|stats)$/
 
 function Brand() {
   return <div className="masthead"><Link to="/" aria-label="Wrench garage">
@@ -39,7 +40,7 @@ function BottomNavigation({ vehicleId, active, expensesSearch }: { vehicleId: nu
     <div className="bottom-nav-items">
       <Link to={vehiclePath + '/home'} aria-current={active === 'home' ? 'page' : undefined}><NavigationLabel label="Home"/></Link>
       <Link to={vehiclePath + '/expenses' + expensesSearch} aria-current={active === 'expenses' ? 'page' : undefined}><NavigationLabel label="Expenses"/></Link>
-      <button type="button" disabled><NavigationLabel label="Stats"/></button>
+      <Link to={vehiclePath + '/stats'} aria-current={active === 'stats' ? 'page' : undefined}><NavigationLabel label="Stats"/></Link>
       <button type="button" disabled><NavigationLabel label="Maintenance"/></button>
     </div>
   </nav>
@@ -91,26 +92,32 @@ function VehicleScreens({ vehicle, active, search, scrollPositions }: {
   const { pathname } = useLocation()
   const history = useExpenseHistory(vehicle.id)
   const [visitedHome, setVisitedHome] = useState(active === 'home')
+  const [visitedStats, setVisitedStats] = useState(active === 'stats')
+  const statsScroll = useRef(new Map<string, number>())
   const [visitedExpenses, setVisitedExpenses] = useState(active === 'expenses')
   const [expensesSearch, setExpensesSearch] = useState(active === 'expenses' ? search : '')
   useLayoutEffect(() => {
     if (active === 'home') setVisitedHome(true)
+    if (active === 'stats') setVisitedStats(true)
     if (active === 'expenses') {
       setVisitedExpenses(true)
       setExpensesSearch(search)
     }
   }, [active, search])
 
-  usePageScroll(scrollPositions, pathname + search, history.history !== null || history.error)
+  usePageScroll(active === 'stats' ? statsScroll.current : scrollPositions, pathname + search, history.history !== null || history.error)
 
   return <>
-    <VehiclePanel title={active === 'home' ? 'Home' : 'Expenses'} vehicle={vehicle}
+    <VehiclePanel title={active === 'stats' ? 'Statistics' : active === 'home' ? 'Home' : 'Expenses'} vehicle={vehicle}
       refreshExpenses={history.refresh}>
       {(visitedHome || active === 'home') && <div hidden={active !== 'home'}>
         <Home vehicle={vehicle} expenses={history}/>
       </div>}
       {(visitedExpenses || active === 'expenses') && <div hidden={active !== 'expenses'}>
         <Expenses vehicle={vehicle} expenses={history} search={active === 'expenses' ? search : expensesSearch}/>
+      </div>}
+      {(visitedStats || active === 'stats') && <div hidden={active !== 'stats'}>
+        <Statistics vehicle={vehicle} expenses={history}/>
       </div>}
     </VehiclePanel>
     <BottomNavigation vehicleId={vehicle.id} active={active} expensesSearch={expensesSearch}/>

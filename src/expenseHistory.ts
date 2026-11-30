@@ -51,8 +51,10 @@ export function expenseUrl(vehicleId: number) {
 export function useExpenseHistory(vehicleId: number) {
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [attempt, setAttempt] = useState(0)
   function refresh() {
+    setLoading(true)
     setError(false)
     setAttempt(value => value + 1)
   }
@@ -68,11 +70,15 @@ export function useExpenseHistory(vehicleId: number) {
           ...row, calendarDate: calendarDate(row.date), cents: Number(decimal.format(Number(row.cost)).replace('.', ''))
         })).sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
         if (!controller.signal.aborted) setHistory({ rows: expenses, missing })
-      } catch { if (!controller.signal.aborted) setError(true) }
+      } catch {
+        if (!controller.signal.aborted) setError(true)
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
     }
     void load()
     return () => controller.abort()
   }, [vehicleId, attempt])
 
-  return { history, error, refresh }
+  return { history, error, refresh, loading }
 }

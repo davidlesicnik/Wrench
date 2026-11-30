@@ -15,6 +15,10 @@ export function odometerUnit(vehicle: Vehicle) {
   return vehicle.useHours ? 'h' : vehicle.odometerUnit?.trim() || 'km'
 }
 
+export function consumptionUnit(vehicle: Vehicle) {
+  return `${vehicle.isElectric ? 'kWh' : 'L'}/${vehicle.useHours ? 'h' : '100 ' + odometerUnit(vehicle)}`
+}
+
 function isVehicle(value: unknown): value is Vehicle {
   if (!value || typeof value !== 'object') return false
   const v = value as Partial<Vehicle>

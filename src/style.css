@@ -119,6 +119,9 @@ input, select, textarea {
   text-decoration: none;
   overflow-wrap: anywhere;
 }
+@media (max-width: 340px) {
+  .bottom-nav-items :is(a, button) { padding-inline: 0; }
+}
 .bottom-nav-items button:disabled { opacity: 1; color: var(--muted); }
 .bottom-nav-items a:is(:hover, [aria-current=page]) { background: var(--selection); }
 .bottom-nav-items a[aria-current=page] { color: var(--action); font-weight: 700; }
@@ -379,3 +382,62 @@ input, select, textarea {
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .panel-toolbar[data-compact=true] { background: var(--canvas); }
 }
+
+:root:has(div:not([hidden]) > .stats-content) { overscroll-behavior-y: none; }
+.stats-content {
+  display: grid;
+  gap: var(--section-gap);
+  --chart-fuel: #177455;
+  --chart-other: #005ab8;
+  --chart-grid: #d8d8e0;
+  --chart-guide: #767681;
+}
+@media (prefers-color-scheme: dark) {
+  .stats-content {
+    --chart-fuel: #61d5aa;
+    --chart-other: #78b8ff;
+    --chart-grid: #39393e;
+    --chart-guide: #ababba;
+  }
+}
+.stats-content :is(p, h2, dl, ul) { margin: 0; }
+.stats-content h2 { font-size: var(--section-title-size); line-height: 1.25; font-weight: 650; }
+.stats-content .garage-segments button { flex: 1 1 0; }
+.stats-insight { display: grid; gap: .45rem; }
+.stats-value {
+  color: var(--action);
+  font-size: 1.75rem;
+  letter-spacing: -.025em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.stats-note { color: var(--muted); font-size: .85rem; }
+.stats-insight .secondary { padding-inline: .5rem; }
+.stats-content .stats-breakdown { margin-top: .85rem; display: grid; gap: .8rem; }
+.stats-breakdown li > div, .stats-footnote { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .65rem; }
+.stats-breakdown li { --series: var(--chart-other); }
+.stats-breakdown li[data-category=Fuel] { --series: var(--chart-fuel); }
+.stats-breakdown li[data-category=Repair] { --series: light-dark(#ae313a, #ff9da4); }
+.stats-breakdown li[data-category=Upgrade] { --series: light-dark(#782c9e, #ddb3ff); }
+.stats-breakdown li[data-category=Tax] { --series: light-dark(#974900, #ffb774); }
+.stats-breakdown small { margin-inline-end: .25rem; color: var(--muted); }
+.stats-bar { display: block; margin-top: .3rem; background: var(--selection); border-radius: 1em; }
+.stats-bar span { display: block; height: .45rem; background: var(--series); border-radius: inherit; }
+.stats-fuel { --series: var(--chart-fuel); }
+.stats-other { --series: var(--chart-other); }
+.stats-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem; margin-block: .8rem; }
+.stats-chart-axis, .stats-chart-dates { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+.stats-chart-axis { flex-direction: column; align-items: end; margin-bottom: 1.15rem; font-variant-numeric: tabular-nums; }
+.stats-chart-plot canvas { display: block; width: 100%; height: 8.75rem; cursor: crosshair; touch-action: pan-y pinch-zoom; }
+.stats-chart-dates { padding-inline: .5rem; margin-top: .2rem; }
+.stats-month { display: flex; gap: .65rem; align-items: center; font-size: .9rem; }
+.stats-month select { width: auto; flex: 1; }
+.stats-content .stats-detail { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; margin-top: .8rem; }
+.stats-detail dt { color: var(--muted); font-size: .8rem; }
+.stats-benchmarks > div { flex: 1; min-width: 0; }
+.stats-benchmarks small { display: block; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.stats-detail dd { margin: .2rem 0 0; font-weight: 650; }
+.stats-legend::before { content: ''; display: inline-block; margin-inline-end: .35rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--series); }
+.stats-chart-reading { color: var(--muted); font-size: .85rem; min-height: 2.5em; }
+.stats-chart-reading strong { margin-inline-start: .35rem; color: var(--ink); }

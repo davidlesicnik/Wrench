@@ -4,7 +4,7 @@ import { ExpenseActivity } from './ExpenseActivity'
 import { Icon } from './Icon'
 import { formatExpenseAmount as money, todayDate, useExpenseHistory } from './expenseHistory'
 import { fuelConsumption, homeOverview, nextMaintenance } from './homeOverview'
-import { odometerUnit, type Vehicle } from './vehicles'
+import { consumptionUnit, odometerUnit, type Vehicle } from './vehicles'
 
 const reading = new Intl.NumberFormat()
 const consumption = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -40,7 +40,7 @@ export function Home({ vehicle, expenses }: { vehicle: Vehicle, expenses: Return
   const overview = history && !error ? homeOverview(history.rows, today) : null
   const mileage = overview?.mileage
   const unit = odometerUnit(vehicle)
-  const fuelUnit = `${vehicle.isElectric ? 'kWh' : 'L'}/${vehicle.useHours ? 'h' : '100 ' + unit}`
+  const fuelUnit = consumptionUnit(vehicle)
   const fuelAvailable = overview && !history?.missing.includes('Fuel')
   const fuel = fuelAvailable ? fuelConsumption(overview.recorded, vehicle.useHours ? 1 : 100) : null
   const reminder = reminders.rows && nextMaintenance(reminders.rows, mileage?.value ?? null)

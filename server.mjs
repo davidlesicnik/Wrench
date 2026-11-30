@@ -76,7 +76,7 @@ createServer(async (req, res) => {
   const staticType = bundle ? (bundle[1] === 'js' ? 'text/javascript' : 'text/css')
     : path === '/manifest.webmanifest' ? 'application/manifest+json'
       : /^\/icons\/wrench-(192|512)\.png$/.test(path) ? 'image/png' : null
-  if (!staticType && !['/', '/login', '/garage'].includes(path) && !/^\/vehicles\/[1-9]\d*\/(home|expenses)$/.test(path)) return res.writeHead(404).end()
+  if (!staticType && !['/', '/login', '/garage'].includes(path) && !/^\/vehicles\/[1-9]\d*\/(home|expenses|stats)$/.test(path)) return res.writeHead(404).end()
   try {
     const body = await readFile(new URL('dist' + (staticType ? path : '/index.html'), import.meta.url))
     const type = staticType ?? 'text/html'
