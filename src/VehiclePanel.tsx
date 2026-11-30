@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ExpenseForm } from './ExpenseForm'
 import { Icon } from './Icon'
+import { playHaptic } from './haptics'
 import { expenseUrl } from './expenseHistory'
 import type { Vehicle } from './vehicles'
 
@@ -53,6 +54,7 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, children }: {
   function finishEditing(instance: symbol, didSave: boolean) {
     if (didSave || activeEditor.current === instance) refreshExpenses()
     if (activeEditor.current !== instance) return
+    if (didSave) playHaptic('success')
     activeEditor.current = null
     setEditor(null)
     setSaved(didSave)

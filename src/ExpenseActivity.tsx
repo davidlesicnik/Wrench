@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { formatExpenseAmount, numberValue, type LoadedExpense } from './expenseHistory'
 import { Icon } from './Icon'
+import { playHaptic } from './haptics'
 import { useSheetSwipe } from './useSheetSwipe'
 
 const expenseIcons = { Fuel: 'fuel', Service: 'tool', Repair: 'repair', Upgrade: 'upgrade', Tax: 'receipt' } as const
@@ -16,7 +17,10 @@ function expenseDate(row: LoadedExpense, formatter: Intl.DateTimeFormat) {
 
 function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string, close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const swipe = useSheetSwipe(() => dialog.current?.close())
+  const swipe = useSheetSwipe(() => {
+    playHaptic('impact')
+    dialog.current?.close()
+  })
   const odometer = numberValue(row.odometer)
   useEffect(() => {
     const sheet = dialog.current!

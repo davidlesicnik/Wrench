@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import { useLayoutEffect, useState } from 'react'
 import { Icon } from './Icon'
 import { ExpenseActivity } from './ExpenseActivity'
+import { playHaptic } from './haptics'
 import { odometerUnit, type Vehicle } from './vehicles'
 import { calendarDate, formatExpenseAmount, types, useExpenseHistory, type LoadedExpense } from './expenseHistory'
 
@@ -23,12 +24,18 @@ export function Expenses({ vehicle, expenses, search }: {
   const unavailable = history?.missing.filter(type => all || type === category) ?? []
   const rows = history?.rows.filter(row => (all || row.type === category)
     && (!monthToDate || (row.calendarDate.startsWith(monthToDate.slice(0, 7)) && row.calendarDate <= monthToDate)))
+
+  function chooseCategory(next: string) {
+    if (next !== category) playHaptic('selection')
+    setCategory(next)
+  }
+
   return <div className="expenses-content">
       <div className="expense-filters panel-card">
         <label className="expense-category">
           <span>Category</span>
           <span className="expense-category-value" aria-hidden="true">{category}<Icon name="chevron"/></span>
-          <select value={category} onChange={event => setCategory(event.target.value)}>
+          <select value={category} onChange={event => chooseCategory(event.target.value)}>
             {['All', ...types].map(type => <option key={type}>{type}</option>)}
           </select>
         </label>
@@ -40,7 +47,7 @@ export function Expenses({ vehicle, expenses, search }: {
         rows.length ? <ExpenseList rows={rows} partial={unavailable.length > 0} unit={odometerUnit(vehicle)}/> :
         all ? <p>{unavailable.length ? 'No entries in the available categories.' : monthToDate ? 'No expenses so far this month.' : 'No expenses yet.'}</p> :
         <div className="panel-card expense-empty"><p>No {category.toLowerCase()} expenses yet.</p>
-          <button onClick={() => setCategory('All')}>Show all expenses</button>
+          <button onClick={() => chooseCategory('All')}>Show all expenses</button>
         </div>)}
     </div>
 }
