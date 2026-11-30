@@ -13,13 +13,13 @@ test('groups calendar dates and filters totals locally, including after a save',
   await expect(picker).toHaveValue('All')
   await expect(picker.locator('option')).toHaveText(['All', 'Fuel', 'Service', 'Repair', 'Upgrade', 'Tax'])
   const headings = page.getByRole('heading', { level: 3 })
-  for (const theme of ['auto', 'android', 'ios']) {
-    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
-    await expect(headings).toHaveText([/November 2026\s+Total\s+20\.00/, /October 2026\s+Total\s+5\.00/])
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect(headings).toHaveText([/November 2026\s+Total\s+€20\.00/, /October 2026\s+Total\s+€5\.00/])
   }
   await expect(page.getByRole('listitem')).toHaveText([/November service/, /November fill/, /October fill.*5\.00/])
   await picker.selectOption('Fuel')
-  await expect(headings).toHaveText([/November 2026\s+Total\s+12\.34/, /October 2026\s+Total\s+5\.00/])
+  await expect(headings).toHaveText([/November 2026\s+Total\s+€12\.34/, /October 2026\s+Total\s+€5\.00/])
   await expect(page.getByText('November service')).toHaveCount(0)
   expect(historyRequests).toBe(1)
 
@@ -30,7 +30,7 @@ test('groups calendar dates and filters totals locally, including after a save',
   await page.getByLabel('Fuel consumed').fill('1')
   await page.getByRole('button', { name: 'Save expense' }).click()
   await expect(picker).toHaveValue('Fuel')
-  await expect(headings).toHaveText([/November 2026\s+Total\s+14\.84/, /October 2026\s+Total\s+5\.00/])
+  await expect(headings).toHaveText([/November 2026\s+Total\s+€14\.84/, /October 2026\s+Total\s+€5\.00/])
   expect(historyRequests).toBe(2)
 
   await picker.selectOption('Tax')
@@ -51,9 +51,9 @@ test('shows partial totals for All and retries a failed category', async ({ page
   await page.goto('/vehicles/6/expenses')
   const picker = page.getByRole('combobox', { name: 'Category', exact: true })
   const headings = page.getByRole('heading', { level: 3 })
-  await expect(headings).toHaveText([/November 2026\s+Partial total\s+20\.00/, /October 2026\s+Partial total\s+5\.00/])
+  await expect(headings).toHaveText([/November 2026\s+Partial total\s+€20\.00/, /October 2026\s+Partial total\s+€5\.00/])
   await picker.selectOption('Fuel')
-  await expect(headings.first()).toHaveText(/November 2026\s+Total\s+12\.34/)
+  await expect(headings.first()).toHaveText(/November 2026\s+Total\s+€12\.34/)
   await expect(page.getByRole('alert')).toHaveCount(0)
   await picker.selectOption('Repair')
   await expect(page.getByRole('alert')).toContainText('Could not load Repair expenses.')

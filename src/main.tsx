@@ -4,34 +4,35 @@ import { fetchVehicles, type Vehicle } from './vehicles'
 import { BrowserRouter, Link, useLocation } from 'react-router-dom'
 import { Expenses } from './Expenses'
 import { Home } from './Home'
+import './theme.css'
 import './style.css'
 
 // iPadOS can request desktop pages and identify itself as a touch-enabled Mac.
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-const deviceTheme = isIOS ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : 'desktop'
+const deviceLayout = isIOS ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : 'desktop'
 
-const themeKey = 'wrench.platform-theme'
-type Theme = 'auto' | 'ios' | 'android'
+const layoutKey = 'wrench.platform-theme'
+type Layout = 'auto' | 'ios' | 'android'
 
-function readTheme(): Theme {
+function readLayout(): Layout {
   try {
-    const saved = localStorage.getItem(themeKey)
+    const saved = localStorage.getItem(layoutKey)
     if (saved === 'ios' || saved === 'android') return saved
   } catch { /* Storage may be disabled. */ }
   return 'auto'
 }
 
-const initialTheme = readTheme()
+const initialLayout = readLayout()
 const vehicleRoute = /^\/vehicles\/([1-9]\d*)\/(home|expenses)$/
-function applyTheme(theme: Theme) {
-  document.documentElement.dataset.platform = theme === 'auto' ? deviceTheme : theme
+function applyLayout(layout: Layout) {
+  document.documentElement.dataset.platform = layout === 'auto' ? deviceLayout : layout
 }
-applyTheme(initialTheme)
+applyLayout(initialLayout)
 
-function ThemePicker({ theme, selectTheme }: { theme: Theme, selectTheme: (value: Theme) => void }) {
-  return <label className="theme-picker"><span>Theme</span>
-    <select value={theme} onChange={event => selectTheme(event.target.value as Theme)}>
+function LayoutPicker({ layout, selectLayout }: { layout: Layout, selectLayout: (value: Layout) => void }) {
+  return <label className="layout-picker"><span>Garage layout</span>
+    <select value={layout} onChange={event => selectLayout(event.target.value as Layout)}>
       <option value="auto">Auto</option>
       <option value="ios">iOS</option>
       <option value="android">Android</option>
@@ -39,12 +40,11 @@ function ThemePicker({ theme, selectTheme }: { theme: Theme, selectTheme: (value
   </label>
 }
 
-function Brand({ themePicker, ios }: { themePicker: ReactNode, ios: boolean }) {
-  const inVehicle = vehicleRoute.test(useLocation().pathname)
-  return <div className="masthead">{ios && inVehicle ? <Link className="back-link" to="/">‹ My vehicles</Link> : <Link to="/" aria-label="Wrench garage">
+function Brand({ layoutPicker }: { layoutPicker: ReactNode }) {
+  return <div className="masthead"><Link to="/" aria-label="Wrench garage">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m6 7 4 15 6-9 4 9L27 7" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round"/></svg>
-    Wrench</Link>}
-    {themePicker}
+    Wrench</Link>
+    {layoutPicker}
   </div>
 }
 
@@ -114,7 +114,7 @@ function Garage({ vehicles, ios }: { vehicles: Vehicle[], ios: boolean }) {
 }
 
 
-function App({ ios, themePicker }: { ios: boolean, themePicker: ReactNode }) {
+function App({ ios }: { ios: boolean }) {
   const location = useLocation()
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null)
   const [error, setError] = useState('')
@@ -135,8 +135,8 @@ function App({ ios, themePicker }: { ios: boolean, themePicker: ReactNode }) {
   if (vehicles && match) {
     const vehicle = vehicles.find(v => v.id === Number(match[1]))
     if (!vehicle) return <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>
-    return match[2] === 'home' ? <Home key={vehicle.id} vehicle={vehicle} ios={ios} themePicker={themePicker}/>
-      : <Expenses key={vehicle.id} vehicle={vehicle} ios={ios}/>
+    return match[2] === 'home' ? <Home key={vehicle.id} vehicle={vehicle}/>
+      : <Expenses key={vehicle.id} vehicle={vehicle}/>
   }
   if (vehicles) return <Garage vehicles={vehicles} ios={ios}/>
   return <main><h1>My vehicles</h1>{error ? <>
@@ -146,20 +146,20 @@ function App({ ios, themePicker }: { ios: boolean, themePicker: ReactNode }) {
 }
 
 function Wrench() {
-  const isHome = vehicleRoute.exec(useLocation().pathname)?.[2] === 'home'
-  const [theme, setTheme] = useState(initialTheme)
-  function selectTheme(value: Theme) {
-    applyTheme(value)
-    setTheme(value)
+  const inVehicle = vehicleRoute.test(useLocation().pathname)
+  const [layout, setLayout] = useState(initialLayout)
+  function selectLayout(value: Layout) {
+    applyLayout(value)
+    setLayout(value)
     try {
-      if (value === 'auto') localStorage.removeItem(themeKey)
-      else localStorage.setItem(themeKey, value)
+      if (value === 'auto') localStorage.removeItem(layoutKey)
+      else localStorage.setItem(layoutKey, value)
     } catch { /* Keep the selection for this session. */ }
   }
-  const ios = (theme === 'auto' ? deviceTheme : theme) === 'ios'
-  const themePicker = <ThemePicker theme={theme} selectTheme={selectTheme}/>
-  return <>{!isHome && <Brand themePicker={themePicker} ios={ios}/>}
-    <App ios={ios} themePicker={themePicker}/><BottomNavigation/></>
+  const ios = (layout === 'auto' ? deviceLayout : layout) === 'ios'
+  const layoutPicker = <LayoutPicker layout={layout} selectLayout={selectLayout}/>
+  return <>{!inVehicle && <Brand layoutPicker={layoutPicker}/>}
+    <App ios={ios}/><BottomNavigation/></>
 }
 
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Wrench/></BrowserRouter>)

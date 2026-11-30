@@ -1,10 +1,4 @@
-import { calendarDate, type LoadedExpense } from './expenseHistory'
-
-export function numberValue(value: unknown) {
-  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
+import { calendarDate, numberValue, type LoadedExpense } from './expenseHistory'
 
 export function homeOverview(rows: LoadedExpense[], today: string) {
   const [year, month, day] = today.split('-').map(Number)

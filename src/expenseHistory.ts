@@ -16,6 +16,12 @@ type Expense = {
 export type LoadedExpense = Expense & { calendarDate: string, cents: number }
 type History = { rows: LoadedExpense[], missing: string[] }
 
+export function numberValue(value: unknown) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
 export function calendarDate(value: string) {
   const iso = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(value)
   const local = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value)
@@ -29,9 +35,14 @@ export function todayDate(now = new Date()) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
-export const money = new Intl.NumberFormat('en-US', {
+const decimal = new Intl.NumberFormat('en-US', {
   useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
 })
+
+const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' })
+export function formatExpenseAmount(cents: number) {
+  return currency.format(cents / 100)
+}
 
 export function expenseUrl(vehicleId: number) {
   return `/api/vehicles/${vehicleId}/expenses`
@@ -54,7 +65,7 @@ export function useExpenseHistory(vehicleId: number) {
         if (!response.ok) throw new Error()
         const { rows, missing }: { rows: Expense[], missing: string[] } = await response.json()
         const expenses = rows.map(row => ({
-          ...row, calendarDate: calendarDate(row.date), cents: Number(money.format(Number(row.cost)).replace('.', ''))
+          ...row, calendarDate: calendarDate(row.date), cents: Number(decimal.format(Number(row.cost)).replace('.', ''))
         })).sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
         if (!controller.signal.aborted) setHistory({ rows: expenses, missing })
       } catch { if (!controller.signal.aborted) setError(true) }

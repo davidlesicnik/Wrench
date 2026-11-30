@@ -1,0 +1,28 @@
+/* Wrench's default theme. Shared surfaces, controls, and panels use these tokens. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  --canvas: light-dark(#f6f7fc, #151921);
+  --paper: light-dark(#fff, #1f2530);
+  --ink: light-dark(#19202d, #eef2f9);
+  --muted: light-dark(#4c5668, #bec8d8);
+  --line: light-dark(#d6dce8, #374251);
+  --tint: light-dark(#dce7fb, #2b3d59);
+  --action: light-dark(#075fbd, #9bcaff);
+  --on-action: light-dark(#fff, #12233b);
+  --accent-surface: light-dark(#eaf1fd, #222f43);
+  --accent-border: light-dark(#d2e0f4, #384c69);
+  --action-surface: light-dark(#d8e4fb, #293f61);
+  --on-action-surface: light-dark(#093c75, #d8e8ff);
+  --navigation-surface: color-mix(in srgb, var(--tint) 54%, var(--canvas));
+  --radius: 23px;
+  --panel-width: 44rem;
+  --panel-gutter: 1.125rem;
+  --card-padding: 1.125rem;
+  --section-gap: 1.125rem;
+  --section-title-size: 1.08rem;
+  --bottom-nav-height: calc(4.5rem + env(safe-area-inset-bottom));
+  scroll-padding-bottom: var(--bottom-nav-height);
+  background: var(--canvas);
+  color: var(--ink);
+}
