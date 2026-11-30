@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { formatExpenseAmount, numberValue, type LoadedExpense } from './expenseHistory'
 import { Icon } from './Icon'
+import { useSheetSwipe } from './useSheetSwipe'
 
 const expenseIcons = { Fuel: 'fuel', Service: 'tool', Repair: 'repair', Upgrade: 'upgrade', Tax: 'receipt' } as const
 
@@ -14,6 +16,7 @@ function expenseDate(row: LoadedExpense, formatter: Intl.DateTimeFormat) {
 
 function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string, close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const swipe = useSheetSwipe(() => dialog.current?.close())
   const odometer = numberValue(row.odometer)
   useEffect(() => {
     const sheet = dialog.current!
@@ -21,7 +24,7 @@ function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string,
     return () => sheet.close()
   }, [])
   return <dialog className="panel-dialog expense-detail" ref={dialog} aria-labelledby="expense-detail-title" onClose={close}>
-    <header><h2 id="expense-detail-title">{row.description || row.type}</h2>
+    <header className="sheet-swipe-area" {...swipe}><h2 id="expense-detail-title">{row.description || row.type}</h2>
       <form method="dialog"><button type="submit" className="secondary">Close</button></form>
     </header>
     <p>{row.type} · {expenseDate(row, longDate)}</p>
@@ -35,12 +38,21 @@ export function ExpenseActivity({ rows, unit, showNotes = false }: {
   unit: string
   showNotes?: boolean
 }) {
-  const [selected, setSelected] = useState<LoadedExpense | null>(null)
+  const { key } = useLocation()
+  const [selected, setSelected] = useState<{ row: LoadedExpense, trigger: HTMLButtonElement } | null>(null)
+  useEffect(() => setSelected(null), [key])
+
+  function closeDetail() {
+    if (!selected) return
+    const { trigger } = selected
+    setSelected(null)
+    requestAnimationFrame(() => trigger.focus({ preventScroll: true }))
+  }
   return <>
     <ul className="expense-activity">{rows.map(row => {
       const odometer = numberValue(row.odometer)
       const icon = expenseIcons[row.type as keyof typeof expenseIcons] ?? 'receipt'
-      return <li key={row.type + ':' + row.id}><button type="button" onClick={() => setSelected(row)}>
+      return <li key={row.type + ':' + row.id}><button type="button" onClick={event => setSelected({ row, trigger: event.currentTarget })}>
         <span className={`expense-icon expense-icon-${row.type.toLowerCase()}`}><Icon name={icon}/></span>
         <span className="expense-copy">
           <strong>{row.description || row.type}</strong>
@@ -50,6 +62,6 @@ export function ExpenseActivity({ rows, unit, showNotes = false }: {
         <strong className="expense-cost">{formatExpenseAmount(row.cents)}</strong><Icon name="chevron"/>
       </button></li>
     })}</ul>
-    {selected && <ExpenseDetail row={selected} unit={unit} close={() => setSelected(null)}/>}
+    {selected && <ExpenseDetail row={selected.row} unit={unit} close={closeDetail}/>}
   </>
 }

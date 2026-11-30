@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { ExpenseForm } from './ExpenseForm'
 import { Icon } from './Icon'
 import { expenseUrl } from './expenseHistory'
@@ -11,29 +11,72 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, children }: {
   refreshExpenses: () => void
   children: ReactNode
 }) {
-  const [editing, setEditing] = useState(false)
+  const { key } = useLocation()
+  const [editor, setEditor] = useState<symbol | null>(null)
+  const activeEditor = useRef<symbol | null>(null)
+  const focusFrame = useRef(0)
   const [saved, setSaved] = useState(false)
+  const [compact, setCompact] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
+  const toolbar = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
 
-  function finishEditing() {
-    setEditing(false)
-    refreshExpenses()
-    requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }))
+  useLayoutEffect(() => {
+    const updateTitle = () => setCompact(
+      heading.current!.getBoundingClientRect().bottom <= toolbar.current!.getBoundingClientRect().bottom
+    )
+    updateTitle()
+    window.addEventListener('scroll', updateTitle, { passive: true })
+    window.addEventListener('resize', updateTitle)
+    return () => {
+      window.removeEventListener('scroll', updateTitle)
+      window.removeEventListener('resize', updateTitle)
+    }
+  }, [title])
+
+  useLayoutEffect(() => {
+    setEditor(null)
+    setSaved(false)
+    return () => {
+      activeEditor.current = null
+      cancelAnimationFrame(focusFrame.current)
+    }
+  }, [key])
+
+  function openEditor() {
+    const instance = Symbol()
+    activeEditor.current = instance
+    setEditor(instance)
+    setSaved(false)
+  }
+
+  function finishEditing(instance: symbol, didSave: boolean) {
+    if (didSave || activeEditor.current === instance) refreshExpenses()
+    if (activeEditor.current !== instance) return
+    activeEditor.current = null
+    setEditor(null)
+    setSaved(didSave)
+    focusFrame.current = requestAnimationFrame(() => {
+      if (!activeEditor.current) addButton.current?.focus({ preventScroll: true })
+    })
   }
 
   return <main className="vehicle-panel">
-    <header className="panel-header">
-      <Link to="/" className="panel-back" aria-label="My vehicles"><Icon name="back"/></Link>
-      <div><h1>{title}</h1><p>{vehicle.year} {vehicle.make} {vehicle.model}</p></div>
+    <header className="panel-toolbar" ref={toolbar} data-compact={compact}>
+      <Link to="/" className="toolbar-button" aria-label="My vehicles"><Icon name="back"/></Link>
+      <span className="toolbar-title" aria-hidden="true">{title}</span>
+      <button className="toolbar-button toolbar-add" aria-label="Add expense" ref={addButton}
+        onClick={openEditor}>
+        <Icon name="plus"/>
+      </button>
     </header>
+    <div className="panel-heading">
+      <h1 ref={heading}>{title}</h1>
+      <p>{vehicle.year} {vehicle.make} {vehicle.model}</p>
+    </div>
     {saved && <p className="panel-save-status" role="status">Expense saved.</p>}
     {children}
-    {!editing && <button className="panel-add" ref={addButton} onClick={() => { setSaved(false); setEditing(true) }}>
-      <Icon name="plus"/> Add expense
-    </button>}
-    {editing && <ExpenseForm url={expenseUrl(vehicle.id)} close={finishEditing} saved={() => {
-      setSaved(true)
-      finishEditing()
-    }}/>}
+    {editor && <ExpenseForm url={expenseUrl(vehicle.id)}
+      close={() => finishEditing(editor, false)} saved={() => finishEditing(editor, true)}/>}
   </main>
 }

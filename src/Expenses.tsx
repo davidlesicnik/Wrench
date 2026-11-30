@@ -1,25 +1,33 @@
-import { Link, useSearchParams } from 'react-router-dom'
-import { useState } from 'react'
+import { Link, useLocation, useNavigationType } from 'react-router-dom'
+import { useLayoutEffect, useState } from 'react'
+import { Icon } from './Icon'
 import { ExpenseActivity } from './ExpenseActivity'
-import { VehiclePanel } from './VehiclePanel'
 import { odometerUnit, type Vehicle } from './vehicles'
 import { calendarDate, formatExpenseAmount, types, useExpenseHistory, type LoadedExpense } from './expenseHistory'
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-export function Expenses({ vehicle }: { vehicle: Vehicle }) {
-  const { history, error, refresh } = useExpenseHistory(vehicle.id)
-  const [params] = useSearchParams()
+export function Expenses({ vehicle, expenses, search }: {
+  vehicle: Vehicle, expenses: ReturnType<typeof useExpenseHistory>, search: string
+}) {
+  const { history, error, refresh } = expenses
+  const params = new URLSearchParams(search)
   const monthToDate = calendarDate(params.get('through') ?? '')
   const [category, setCategory] = useState('All')
+  const { key, state } = useLocation()
+  const resetCategory = useNavigationType() === 'PUSH' && state?.resetExpenseCategory === true
+  useLayoutEffect(() => {
+    if (resetCategory) setCategory('All')
+  }, [key, resetCategory])
   const all = category === 'All'
   const unavailable = history?.missing.filter(type => all || type === category) ?? []
   const rows = history?.rows.filter(row => (all || row.type === category)
     && (!monthToDate || (row.calendarDate.startsWith(monthToDate.slice(0, 7)) && row.calendarDate <= monthToDate)))
-  return <VehiclePanel title="Expenses" vehicle={vehicle} refreshExpenses={refresh}>
-    <div className="expenses-content">
+  return <div className="expenses-content">
       <div className="expense-filters panel-card">
-        <label className="expense-category">Category
+        <label className="expense-category">
+          <span>Category</span>
+          <span className="expense-category-value" aria-hidden="true">{category}<Icon name="chevron"/></span>
           <select value={category} onChange={event => setCategory(event.target.value)}>
             {['All', ...types].map(type => <option key={type}>{type}</option>)}
           </select>
@@ -35,7 +43,6 @@ export function Expenses({ vehicle }: { vehicle: Vehicle }) {
           <button onClick={() => setCategory('All')}>Show all expenses</button>
         </div>)}
     </div>
-  </VehiclePanel>
 }
 
 function ExpenseList({ rows, partial, unit }: { rows: LoadedExpense[], partial: boolean, unit: string }) {

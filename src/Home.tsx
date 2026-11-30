@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExpenseActivity } from './ExpenseActivity'
 import { Icon } from './Icon'
-import { VehiclePanel } from './VehiclePanel'
 import { formatExpenseAmount as money, todayDate, useExpenseHistory } from './expenseHistory'
 import { fuelConsumption, homeOverview, nextMaintenance } from './homeOverview'
 import { odometerUnit, type Vehicle } from './vehicles'
@@ -33,8 +32,8 @@ function useReminders(vehicleId: number) {
   return { rows, error, retry: () => { setError(false); setAttempt(a => a + 1) } }
 }
 
-export function Home({ vehicle }: { vehicle: Vehicle }) {
-  const { history, error, refresh } = useExpenseHistory(vehicle.id)
+export function Home({ vehicle, expenses }: { vehicle: Vehicle, expenses: ReturnType<typeof useExpenseHistory> }) {
+  const { history, error, refresh } = expenses
   const reminders = useReminders(vehicle.id)
   const today = todayDate()
   const expensesPath = `/vehicles/${vehicle.id}/expenses`
@@ -48,8 +47,7 @@ export function Home({ vehicle }: { vehicle: Vehicle }) {
   const partial = Boolean(history?.missing.length)
   const difference = overview ? overview.fuelCents + overview.otherCents - overview.previousCents : 0
 
-  return <VehiclePanel title="Home" vehicle={vehicle} refreshExpenses={refresh}>
-    <div className="home-content">
+  return <div className="home-content">
       {(error || partial) && <p className="home-error" role="alert">
         {error ? 'Could not load expenses.' : `Could not load ${history?.missing.join(', ')} expenses. Home shows available records.`}
         {' '}<button className="secondary" onClick={refresh}>Retry</button>
@@ -92,7 +90,7 @@ export function Home({ vehicle }: { vehicle: Vehicle }) {
       </section>
 
       <section className="panel-card home-spending" aria-labelledby="home-spending-title">
-        <h2 id="home-spending-title"><Link to={`${expensesPath}?through=${today}`}>
+        <h2 id="home-spending-title"><Link to={`${expensesPath}?through=${today}`} state={{ resetExpenseCategory: true }}>
           Spending · {month.format(new Date(today))}<Icon name="chevron"/>
         </Link></h2>
         {overview && <>
@@ -112,10 +110,9 @@ export function Home({ vehicle }: { vehicle: Vehicle }) {
       </section>
 
       <section className="home-activity" aria-labelledby="home-activity-title">
-        <header><h2 id="home-activity-title">Recent activity</h2><Link to={expensesPath}>View all</Link></header>
+        <header><h2 id="home-activity-title">Recent activity</h2><Link to={expensesPath} state={{ resetExpenseCategory: true }}>View all</Link></header>
         {overview && (overview.recent.length ? <ExpenseActivity rows={overview.recent} unit={unit}/>
           : <p className="panel-card home-note">{partial ? 'No activity in the available categories.' : 'No activity yet.'}</p>)}
       </section>
     </div>
-  </VehiclePanel>
 }

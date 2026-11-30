@@ -3,8 +3,8 @@
   "short_name": "Wrench",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f7fc",
-  "theme_color": "#f6f7fc",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7",
   "icons": [
     { "src": "/icons/wrench-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/wrench-512.png", "sizes": "512x512", "type": "image/png" }
