@@ -52,6 +52,10 @@ code { font: inherit; font-variant-numeric: tabular-nums; margin-left: .45rem; }
 .chevron { align-self: center; padding-right: 1rem; color: var(--action); font-size: 1.6rem; }
 details { margin-top: 1.5rem; border-top: 1px solid var(--line); }
 summary { cursor: pointer; padding: 1rem .1rem; }
+.expense-category { display: flex; align-items: center; gap: .75rem; }
+.expense-category select { width: auto; }
+.expense-section h3 { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .35rem 1rem; }
+.expense-total { font-variant-numeric: tabular-nums; color: var(--ink); }
 .expense { display: flex; justify-content: space-between; gap: 1rem; background: var(--paper); padding: 1rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .expense:first-child { border-radius: var(--radius) var(--radius) 0 0; }
 .expense:last-child { border-radius: 0 0 var(--radius) var(--radius); border-bottom: 0; }

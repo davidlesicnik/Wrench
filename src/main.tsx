@@ -91,7 +91,7 @@ function App({ ios }: { ios: boolean }) {
   const match = /^\/vehicles\/(\d+)\/expenses$/.exec(location.pathname)
   if (vehicles && match) {
     const vehicle = vehicles.find(v => v.id === Number(match[1]))
-    return vehicle ? <Expenses vehicle={vehicle} ios={ios}/> : <main><h1>Vehicle unavailable</h1><a href="/">Back to garage</a></main>
+    return vehicle ? <Expenses key={vehicle.id} vehicle={vehicle} ios={ios}/> : <main><h1>Vehicle unavailable</h1><a href="/">Back to garage</a></main>
   }
   if (vehicles) return <Garage vehicles={vehicles} ios={ios}/>
   return <main><h1>My vehicles</h1>{error ? <>
