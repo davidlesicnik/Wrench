@@ -1,12 +1,13 @@
 import { useRef, type TouchEvent } from 'react'
 
-export function useSheetSwipe(dismiss: () => void) {
+export function useSheetSwipe(onSwipe: () => void, canStart = (target: EventTarget) =>
+  !(target instanceof Element && target.closest('button'))) {
   const start = useRef<{ id: number, x: number, y: number } | null>(null)
 
   return {
     onTouchStart(event: TouchEvent<HTMLElement>) {
       start.current = null
-      if (event.touches.length !== 1 || (event.target instanceof Element && event.target.closest('button'))) return
+      if (event.touches.length !== 1 || !canStart(event.target)) return
       const touch = event.touches[0]
       start.current = { id: touch.identifier, x: touch.clientX, y: touch.clientY }
     },
@@ -17,7 +18,7 @@ export function useSheetSwipe(dismiss: () => void) {
       if (!origin || !touch || touch.identifier !== origin.id || event.touches.length) return
       const down = touch.clientY - origin.y
       const across = Math.abs(touch.clientX - origin.x)
-      if (down >= 64 && down > 1.5 * across) dismiss()
+      if (down >= 64 && down > 1.5 * across) onSwipe()
     },
     onTouchCancel() {
       start.current = null

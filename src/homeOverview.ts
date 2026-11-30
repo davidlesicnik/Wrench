@@ -35,8 +35,7 @@ export function fuelConsumption(rows: LoadedExpense[], factor: number) {
   let start: number | null = null
   let pending = 0
   let total = 0
-  let count = 0
-  let latest: number | null = null
+  const points: { date: string, value: number }[] = []
   for (const row of readings) {
     const full = String(row.isFillToFull).toLowerCase() !== 'false'
     const missed = String(row.missedFuelUp).toLowerCase() === 'true'
@@ -49,14 +48,14 @@ export function fuelConsumption(rows: LoadedExpense[], factor: number) {
     pending += fuel
     if (!full) continue
     if (start !== null && row.odometer > start) {
-      latest = pending * factor / (row.odometer - start)
-      total += latest
-      count++
+      const value = pending * factor / (row.odometer - start)
+      points.push({ date: row.calendarDate, value })
+      total += value
     }
     start = row.odometer
     pending = 0
   }
-  return { latest, average: count ? total / count : null }
+  return { points, latest: points.at(-1)?.value ?? null, average: points.length ? total / points.length : null }
 }
 
 const urgencyOrder = ['noturgent', 'urgent', 'veryurgent', 'pastdue']
