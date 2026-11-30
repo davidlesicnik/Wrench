@@ -143,3 +143,67 @@ test('restores the expense scroll position after reopening a vehicle', async ({ 
   releaseHistory()
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(scroll)
 })
+
+test('the whole Category row is a native picker target', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/vehicles/7/expenses')
+  const picker = page.getByRole('combobox', { name: 'Category' })
+  const row = page.locator('.expense-category')
+  const bounds = (await row.boundingBox())!
+  const target = (await picker.boundingBox())!
+  expect(target.height).toBeGreaterThanOrEqual(44)
+  expect(target.width).toBe(bounds.width)
+  expect(await picker.evaluate(element => {
+    const area = element.getBoundingClientRect()
+    return document.elementFromPoint(area.left + 6, area.top + area.height / 2) === element
+  })).toBe(true)
+  await picker.selectOption('Service')
+  await expect(page.getByRole('button', { name: /Tire rotation/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Fuel/ })).toHaveCount(0)
+})
+
+test('swipe dismisses detail and asks before discarding edits', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto('/vehicles/7/expenses')
+  const row = page.getByRole('button', { name: /Tire rotation/ })
+  const dialog = page.getByRole('dialog')
+  const swipe = async (x: number, y: number) => {
+    await dialog.locator('header h2').evaluate((heading, delta) => {
+      const fire = (type: string, clientX: number, clientY: number) => {
+        const event = new Event(type, { bubbles: true })
+        const touch = { identifier: 1, clientX, clientY }
+        Object.defineProperties(event, {
+          touches: { value: type === 'touchend' ? [] : [touch] },
+          changedTouches: { value: [touch] }
+        })
+        heading.dispatchEvent(event)
+      }
+      fire('touchstart', 100, 100)
+      fire('touchend', 100 + delta.x, 100 + delta.y)
+    }, { x, y })
+  }
+
+  await row.click()
+  await swipe(95, 20)
+  await expect(dialog).toBeVisible()
+  await swipe(5, 100)
+  await expect(dialog).toHaveCount(0)
+  await expect(row).toBeFocused()
+
+  const add = page.getByRole('button', { name: 'Add expense' })
+  await add.click()
+  await swipe(5, 100)
+  await expect(dialog).toHaveCount(0)
+  await add.click()
+  await dialog.getByLabel('Notes').fill('Keep this draft')
+  await swipe(5, 100)
+  const prompt = page.getByRole('dialog', { name: 'Discard expense?' })
+  await expect(prompt.getByRole('button', { name: 'Keep editing' })).toBeFocused()
+  await prompt.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(dialog.getByLabel('Notes')).toHaveValue('Keep this draft')
+  await expect(dialog.getByLabel('Notes')).toBeFocused()
+  await swipe(5, 100)
+  await prompt.getByRole('button', { name: 'Discard' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(add).toBeFocused()
+})

@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import { useLayoutEffect, useState } from 'react'
+import { Icon } from './Icon'
 import { ExpenseActivity } from './ExpenseActivity'
 import { odometerUnit, type Vehicle } from './vehicles'
 import { calendarDate, formatExpenseAmount, types, useExpenseHistory, type LoadedExpense } from './expenseHistory'
@@ -24,7 +25,9 @@ export function Expenses({ vehicle, expenses, search }: {
     && (!monthToDate || (row.calendarDate.startsWith(monthToDate.slice(0, 7)) && row.calendarDate <= monthToDate)))
   return <div className="expenses-content">
       <div className="expense-filters panel-card">
-        <label className="expense-category">Category
+        <label className="expense-category">
+          <span>Category</span>
+          <span className="expense-category-value" aria-hidden="true">{category}<Icon name="chevron"/></span>
           <select value={category} onChange={event => setCategory(event.target.value)}>
             {['All', ...types].map(type => <option key={type}>{type}</option>)}
           </select>

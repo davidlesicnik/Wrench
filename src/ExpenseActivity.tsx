@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { formatExpenseAmount, numberValue, type LoadedExpense } from './expenseHistory'
 import { Icon } from './Icon'
+import { useSheetSwipe } from './useSheetSwipe'
 
 const expenseIcons = { Fuel: 'fuel', Service: 'tool', Repair: 'repair', Upgrade: 'upgrade', Tax: 'receipt' } as const
 
@@ -15,6 +16,7 @@ function expenseDate(row: LoadedExpense, formatter: Intl.DateTimeFormat) {
 
 function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string, close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const swipe = useSheetSwipe(() => dialog.current?.close())
   const odometer = numberValue(row.odometer)
   useEffect(() => {
     const sheet = dialog.current!
@@ -22,7 +24,7 @@ function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string,
     return () => sheet.close()
   }, [])
   return <dialog className="panel-dialog expense-detail" ref={dialog} aria-labelledby="expense-detail-title" onClose={close}>
-    <header><h2 id="expense-detail-title">{row.description || row.type}</h2>
+    <header className="sheet-swipe-area" {...swipe}><h2 id="expense-detail-title">{row.description || row.type}</h2>
       <form method="dialog"><button type="submit" className="secondary">Close</button></form>
     </header>
     <p>{row.type} · {expenseDate(row, longDate)}</p>

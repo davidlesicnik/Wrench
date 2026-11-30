@@ -1,13 +1,25 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { todayDate, types } from './expenseHistory'
+import { useSheetSwipe } from './useSheetSwipe'
+
+function formValues(form: HTMLFormElement) {
+  return JSON.stringify(Array.from(new FormData(form)))
+}
 
 export function ExpenseForm({ url, close, saved }: { url: string, close: () => void, saved: () => void }) {
   const [type, setType] = useState('Fuel')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [uncertain, setUncertain] = useState(false)
   const sending = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const initialValues = useRef('')
+  const previousFocus = useRef<HTMLElement | null>(null)
+  const keepEditing = useRef<HTMLButtonElement>(null)
+  const swipe = useSheetSwipe(requestDismiss)
+
   useEffect(() => {
     const sheet = dialog.current!
     const viewport = window.visualViewport
@@ -27,6 +39,7 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
         }
       }
     }
+    initialValues.current = formValues(form.current!)
     sheet.showModal()
     updateViewport()
     viewport?.addEventListener('resize', updateViewport)
@@ -37,6 +50,30 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
       sheet.close()
     }
   }, [])
+  useLayoutEffect(() => {
+    if (confirmDiscard) {
+      keepEditing.current?.focus()
+    } else if (previousFocus.current) {
+      previousFocus.current.focus({ preventScroll: true })
+      previousFocus.current = null
+    }
+  }, [confirmDiscard])
+
+  function requestDismiss() {
+    if (sending.current || confirmDiscard) return
+    const fields = form.current!
+    if (uncertain || (formValues(fields) === initialValues.current
+      && !Array.from(fields.querySelectorAll('input')).some(input => input.validity.badInput))) {
+      close()
+      return
+    }
+
+    previousFocus.current = fields.contains(document.activeElement)
+      ? document.activeElement as HTMLElement
+      : fields.querySelector('button')
+    setConfirmDiscard(true)
+  }
+
   const today = todayDate()
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -60,12 +97,15 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
       setBusy(false)
     }
   }
-  return <dialog ref={dialog} className="panel-dialog expense-editor" aria-labelledby="expense-title" onCancel={event => {
-    event.preventDefault()
-    if (!sending.current) close()
-  }}><form onSubmit={submit}>
-    <header className="editor-bar">
-      <button className="secondary" type="button" autoFocus disabled={busy} onClick={close}>{uncertain ? 'Close' : 'Cancel'}</button>
+  return <dialog ref={dialog} className="panel-dialog expense-editor"
+    aria-labelledby={confirmDiscard ? 'discard-title' : 'expense-title'} onCancel={event => {
+      event.preventDefault()
+      if (confirmDiscard) setConfirmDiscard(false)
+      else requestDismiss()
+    }}>
+  <form ref={form} hidden={confirmDiscard} onSubmit={submit}>
+    <header className="editor-bar sheet-swipe-area" {...swipe}>
+      <button className="secondary" type="button" autoFocus disabled={busy} onClick={requestDismiss}>{uncertain ? 'Close' : 'Cancel'}</button>
       <h2 id="expense-title">Add expense</h2>
       <button aria-label="Save expense" disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
     </header>
@@ -89,5 +129,14 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
         <label>Notes<textarea name="notes" rows={2}/></label>
       </fieldset>
     </div>
-  </form></dialog>
+  </form>
+  {confirmDiscard && <section className="discard-prompt">
+    <h2 id="discard-title">Discard expense?</h2>
+    <p>Your changes will be lost.</p>
+    <div className="discard-actions">
+      <button className="secondary" type="button" ref={keepEditing} onClick={() => setConfirmDiscard(false)}>Keep editing</button>
+      <button className="discard-button" type="button" onClick={close}>Discard</button>
+    </div>
+  </section>}
+  </dialog>
 }

@@ -161,10 +161,29 @@ input, select, textarea {
 .panel-card { padding: var(--card-padding); background: var(--paper); border-radius: var(--radius); min-width: 0; }
 .expenses-content { display: grid; gap: var(--section-gap); padding-top: .65rem; }
 .expenses-content p { margin: 0; }
-.expense-category { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.expense-category select { width: auto; max-width: 60%; border: 0; color: var(--action); text-align: end; }
-.expense-filters { padding-block: .25rem; }
-.expense-filters p { margin-top: .65rem; font-size: .875rem; color: var(--muted); }
+.expense-filters { padding: 0; }
+.expense-category {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-height: 44px;
+  padding: .5rem var(--card-padding);
+  border-radius: var(--radius);
+}
+.expense-category-value { display: flex; align-items: center; gap: .3rem; color: var(--action); }
+.expense-category-value svg { width: 1rem; }
+.expense-category select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.expense-category:has(select:focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
+.expense-filters p { margin: 0; padding: .55rem var(--card-padding); border-top: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
 .expense-section h3 {
   display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .35rem 1rem;
   margin: .2rem .5rem .5rem; font-size: var(--section-title-size); line-height: 1.25;
@@ -242,6 +261,7 @@ input, select, textarea {
 }
 .panel-dialog::backdrop { background: rgb(0 0 0 / 42%); }
 :root:has(.panel-dialog[open]) { overflow: hidden; }
+.sheet-swipe-area { touch-action: pinch-zoom; }
 .expense-detail header { flex-wrap: nowrap; }
 .expense-detail h2 { margin: 0; overflow-wrap: anywhere; }
 .expense-detail p { margin-block: .75rem; }
@@ -264,6 +284,13 @@ input, select, textarea {
   background: var(--canvas);
 }
 .expense-editor form { display: flex; flex-direction: column; height: 100%; }
+.expense-editor form[hidden] { display: none; }
+.expense-editor:has(.discard-prompt) { height: fit-content; overflow: auto; }
+.discard-prompt { padding: 1rem; }
+.discard-prompt h2 { margin: 0; font-size: 1.125rem; }
+.discard-prompt p { margin: .5rem 0 1rem; color: var(--muted); }
+.discard-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }
+.discard-button { color: white; background: light-dark(#ac2c23, #a33a32); }
 .editor-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
