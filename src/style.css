@@ -51,10 +51,49 @@ input, select, textarea {
 .garage h1 { margin-bottom: 1.125rem; }
 .section-title { font-size: .875rem; color: var(--muted); font-weight: 600; margin: .5rem; }
 .section-title small { margin-left: .35rem; font-weight: 400; font-size: inherit; }
-.garage-segments { display: flex; padding: 3px; border-radius: .85rem; background: var(--selection); }
-.garage-segments button { flex: 1; padding: .3rem; border-radius: .65rem; background: transparent; color: var(--muted); }
-.garage-segments button[aria-pressed=true] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 4px #0002; }
-.garage-segments small { font-variant-numeric: tabular-nums; margin-inline-start: .25rem; }
+.segmented-control {
+  --segment-inset: .1875rem;
+  position: relative;
+  display: flex;
+  padding: var(--segment-inset);
+  border-radius: 2rem;
+  background: light-dark(#e5e5ea, #2c2c2e);
+}
+.segmented-control-pill {
+  position: absolute;
+  inset-block: var(--segment-inset);
+  inset-inline-start: var(--segment-inset);
+  width: calc((100% - 2 * var(--segment-inset)) / var(--segment-count));
+  border-radius: inherit;
+  background: light-dark(#fff, #48484a);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+  transform: translateX(calc(var(--segment-index) * 100%));
+  transition: transform 230ms cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.segmented-control:dir(rtl) .segmented-control-pill { transform: translateX(calc(var(--segment-index) * -100%)); }
+.segmented-control > button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: .375rem .25rem;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.segmented-control > button[aria-pressed=true] { font-weight: 650; }
+.segmented-control > button:focus-visible { outline-offset: -2px; }
+.segmented-control small { font-variant-numeric: tabular-nums; margin-inline-start: .25rem; }
+@media (prefers-contrast: more) {
+  .segmented-control { outline: 1px solid var(--ink); }
+  .segmented-control-pill { border: 1px solid var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .segmented-control-pill { transition: none; }
+}
 .garage-list { display: block; background: var(--paper); border-radius: var(--radius); }
 .vehicle { position: relative; }
 .vehicle + .vehicle::before {
@@ -515,7 +554,6 @@ input, select, textarea {
 }
 .stats-content :is(p, h2, dl, ul) { margin: 0; }
 .stats-content h2 { font-size: var(--section-title-size); line-height: 1.25; font-weight: 650; }
-.stats-content .garage-segments button { flex: 1 1 0; }
 .stats-insight { display: grid; gap: .45rem; }
 .stats-value {
   color: var(--action);

@@ -1,19 +1,24 @@
+/// <reference types="vite/client" />
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fetchVehicles, type Vehicle } from './vehicles'
 import { BrowserRouter, Link, useLocation, useNavigate } from 'react-router-dom'
 import { Expenses } from './Expenses'
+import { Maintenance } from './Maintenance'
+import { canDeleteLocalService, useMaintenance } from './maintenanceData'
+import { SegmentedControl } from './SegmentedControl'
 import { Home } from './Home'
 import { Statistics } from './Statistics'
-import { useExpenseHistory } from './expenseHistory'
+import { calendarDate, types, useExpenseHistory } from './expenseHistory'
 import { VehiclePanel } from './VehiclePanel'
 import { Icon } from './Icon'
 import { hapticsEnabled, playHaptic, playSelectionTick, setHapticsEnabled } from './haptics'
 import { Switch } from './Switch'
 import './theme.css'
 import './style.css'
+import './maintenance.css'
 
-const vehicleRoute = /^\/vehicles\/([1-9]\d*)\/(home|expenses|stats)$/
+const vehicleRoute = /^\/vehicles\/([1-9]\d*)\/(home|expenses|stats|maintenance)$/
 
 function Brand() {
   return <div className="masthead"><Link to="/" aria-label="Wrench garage">
@@ -41,7 +46,8 @@ function BottomNavigation({ vehicleId, active, expensesSearch }: { vehicleId: nu
   const tabs = [
     { route: 'home', label: 'Home', href: vehiclePath + '/home' },
     { route: 'expenses', label: 'Expenses', href: vehiclePath + '/expenses' + expensesSearch },
-    { route: 'stats', label: 'Stats', href: vehiclePath + '/stats' }
+    { route: 'stats', label: 'Stats', href: vehiclePath + '/stats' },
+    { route: 'maintenance', label: 'Maintenance', href: vehiclePath + '/maintenance' }
   ] as const
   const selected = tabs.findIndex(tab => tab.route === active)
   const navigate = useNavigate()
@@ -117,7 +123,6 @@ function BottomNavigation({ vehicleId, active, expensesSearch }: { vehicleId: nu
           }
         }}
         aria-current={active === tab.route ? 'page' : undefined}><NavigationLabel label={tab.label}/></Link>)}
-      <button type="button" disabled><NavigationLabel label="Maintenance"/></button>
     </div>
   </nav>
 }
@@ -137,16 +142,11 @@ function Garage({ vehicles, showSold, selectSold }: {
 }) {
   const sold = vehicles.filter(v => v.soldDate?.trim())
   const owned = vehicles.filter(v => !v.soldDate?.trim())
-  const chooseSegment = (sold: boolean) => {
-    if (sold !== showSold) playHaptic('selection')
-    selectSold(sold)
-  }
   return <main className="garage"><header><h1>My vehicles</h1></header>
     {vehicles.length === 0 ? <p>Add a vehicle in LubeLogger to get started</p> : <>
-      {sold.length > 0 && <div className="garage-segments" role="group" aria-label="Vehicles">
-        <button aria-pressed={!showSold} onClick={() => chooseSegment(false)}>Owned <small>{owned.length}</small></button>
-        <button aria-pressed={showSold} onClick={() => chooseSegment(true)}>Sold <small>{sold.length}</small></button>
-      </div>}
+      {sold.length > 0 && <SegmentedControl label="Vehicles" options={['Owned', 'Sold'] as const}
+        value={showSold ? 'Sold' : 'Owned'} select={option => selectSold(option === 'Sold')}
+        renderLabel={option => <>{option} <small>{option === 'Owned' ? owned.length : sold.length}</small></>}/>}
       {!sold.length && <h2 className="section-title">Your garage <small>{owned.length} {owned.length === 1 ? 'vehicle' : 'vehicles'}</small></h2>}
       <ul className="garage-list">{(showSold && sold.length ? sold : owned).map(v => <Card key={v.id} vehicle={v}/>)}</ul>
       {!showSold && !owned.length && <p>No owned vehicles.</p>}
@@ -169,17 +169,31 @@ function usePageScroll(positions: Map<string, number>, route: string | null, rea
   }, [positions, route, ready])
 }
 
-function VehicleScreens({ vehicle, active, search, scrollPositions }: {
-  vehicle: Vehicle, active: string, search: string, scrollPositions: Map<string, number>
+function VehicleScreens({ vehicle, scope, active, search, scrollPositions }: {
+  vehicle: Vehicle, scope: string, active: string, search: string, scrollPositions: Map<string, number>
 }) {
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
   const history = useExpenseHistory(vehicle.id)
+  const maintenance = useMaintenance(scope, vehicle.id, history.refresh)
+  const [addingReminder, setAddingReminder] = useState<string | null>(null)
+  const hasCurrentServices = !history.loading && !history.error && history.history && !history.history.missing.includes('Service')
+  const localServices = maintenance.work.filter(item => item.service && (item.phase !== 'done' || !hasCurrentServices))
+  const shownHistory = !localServices.length ? history : { ...history, error: false, history: {
+    missing: history.error ? types : history.history?.missing ?? [],
+    rows: [...localServices.filter(item => !history.history?.rows.some(row => row.type === 'Service' && Number(row.id) === item.serviceId))
+      .map(item => ({ ...item.service!, id: 'local-' + item.id, type: 'Service', calendarDate: calendarDate(item.service!.date),
+        cents: Math.round(Number(item.service!.cost) * 100),
+        pendingConfirmation: !item.serviceId && ['uploading', 'review'].includes(item.phase) })), ...(history.history?.rows ?? [])]
+      .sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
+  } }
+  const [visitedMaintenance, setVisitedMaintenance] = useState(active === 'maintenance')
   const [visitedHome, setVisitedHome] = useState(active === 'home')
   const [visitedStats, setVisitedStats] = useState(active === 'stats')
   const statsScroll = useRef(new Map<string, number>())
   const [visitedExpenses, setVisitedExpenses] = useState(active === 'expenses')
   const [expensesSearch, setExpensesSearch] = useState(active === 'expenses' ? search : '')
   useLayoutEffect(() => {
+    if (active === 'maintenance') setVisitedMaintenance(true)
     if (active === 'home') setVisitedHome(true)
     if (active === 'stats') setVisitedStats(true)
     if (active === 'expenses') {
@@ -188,16 +202,29 @@ function VehicleScreens({ vehicle, active, search, scrollPositions }: {
     }
   }, [active, search])
 
-  usePageScroll(active === 'stats' ? statsScroll.current : scrollPositions, pathname + search, history.history !== null || history.error)
+  usePageScroll(active === 'stats' ? statsScroll.current : scrollPositions, pathname + search, active === 'maintenance' ? Boolean(maintenance.snapshot || maintenance.error) : history.history !== null || history.error)
 
   return <>
-    <VehiclePanel title={active === 'stats' ? 'Statistics' : active === 'home' ? 'Home' : 'Expenses'} vehicle={vehicle}
+    <VehiclePanel title={active === 'maintenance' ? 'Maintenance' : active === 'stats' ? 'Statistics' : active === 'home' ? 'Home' : 'Expenses'} vehicle={vehicle}
+      addReminder={active === 'maintenance' ? () => setAddingReminder(key) : undefined}
       refreshExpenses={history.refresh}>
       {(visitedHome || active === 'home') && <div hidden={active !== 'home'}>
-        <Home vehicle={vehicle} expenses={history}/>
+        <Home vehicle={vehicle} expenses={history} reminders={maintenance}/>
       </div>}
       {(visitedExpenses || active === 'expenses') && <div hidden={active !== 'expenses'}>
-        <Expenses vehicle={vehicle} expenses={history} search={active === 'expenses' ? search : expensesSearch}/>
+        {localServices.some(canDeleteLocalService) && <div className="panel-card maintenance-actions">
+          {localServices.filter(canDeleteLocalService).map(item =>
+            <button key={item.id} className="secondary" onClick={() => {
+              if (window.confirm('Delete this unsent service and its pending reminder change?')) {
+                void maintenance.cancel(item, true).catch(() => window.alert('Could not delete the local service.'))
+              }
+            }}>Delete unsent service · {item.service!.description}</button>)}
+        </div>}
+        <Expenses vehicle={vehicle} expenses={shownHistory} search={active === 'expenses' ? search : expensesSearch}/>
+      </div>}
+      {(visitedMaintenance || active === 'maintenance') && <div hidden={active !== 'maintenance'}>
+        <Maintenance vehicle={vehicle} data={maintenance} active={active === 'maintenance'} add={addingReminder === key}
+          closeAdd={() => setAddingReminder(null)}/>
       </div>}
       {(visitedStats || active === 'stats') && <div hidden={active !== 'stats'}>
         <Statistics vehicle={vehicle} expenses={history}/>
@@ -209,7 +236,8 @@ function VehicleScreens({ vehicle, active, search, scrollPositions }: {
 
 function App() {
   const location = useLocation()
-  const [vehicles, setVehicles] = useState<Vehicle[] | null>(null)
+  const [garage, setGarage] = useState<Awaited<ReturnType<typeof fetchVehicles>> | null>(null)
+  const vehicles = garage?.vehicles
   const [showSold, selectSold] = useState(false)
   const scrollPositions = useRef(new Map<string, number>())
   const [error, setError] = useState('')
@@ -217,11 +245,16 @@ function App() {
   useEffect(() => {
     const controller = new AbortController()
     fetchVehicles(controller.signal).then(rows => {
-      if (!controller.signal.aborted) setVehicles(rows)
+      if (!controller.signal.aborted) setGarage(rows)
     }).catch(cause => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load the garage.')
     })
-    return () => controller.abort()
+    const reconnect = () => setAttempt(value => value + 1)
+    window.addEventListener('online', reconnect)
+    return () => {
+      controller.abort()
+      window.removeEventListener('online', reconnect)
+    }
   }, [attempt])
   const match = vehicleRoute.exec(location.pathname)
   useLayoutEffect(() => {
@@ -234,7 +267,7 @@ function App() {
 
   if (vehicles && match) {
     if (!vehicle) return <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>
-    return <VehicleScreens key={vehicle.id} vehicle={vehicle} active={match[2]} search={location.search}
+    return <VehicleScreens key={garage!.scope + ":" + vehicle.id} scope={garage!.scope} vehicle={vehicle} active={match[2]} search={location.search}
       scrollPositions={scrollPositions.current}/>
   }
   if (vehicles) return <><Brand/><Garage vehicles={vehicles} showSold={showSold} selectSold={selectSold}/></>
@@ -245,3 +278,7 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<BrowserRouter><App/></BrowserRouter>)
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/maintenance-worker.js').catch(() => {})
+}

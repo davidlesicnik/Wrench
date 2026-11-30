@@ -1,3 +1,4 @@
+import { save, stored } from './maintenanceStorage'
 export interface Vehicle {
   photoUrl?: string | null
   id: number
@@ -30,13 +31,21 @@ function isVehicle(value: unknown): value is Vehicle {
     && (v.isElectric == null || typeof v.isElectric === 'boolean')
 }
 
-export async function fetchVehicles(signal: AbortSignal): Promise<Vehicle[]> {
-  const response = await fetch('/api/vehicles', { signal, cache: 'no-store' }).catch(() => {
-    throw new Error('Could not reach Wrench. Check your connection and retry.')
-  })
+type Garage = { vehicles: Vehicle[], scope: string }
+
+export async function fetchVehicles(signal: AbortSignal): Promise<Garage> {
+  const response = await fetch('/api/vehicles', { signal, cache: 'no-store' }).catch(() => null)
+  const scope = response?.headers.get('X-Wrench-Garage')
+  if (!response || response.status >= 500) {
+    const garage = await stored<Garage>('garage').catch(() => undefined)
+    if (garage && (!scope || scope === garage.scope)) return garage
+    if (!response) throw new Error('Could not reach Wrench. Check your connection and retry.')
+  }
   if ([401, 403].includes(response.status)) throw new Error('Access denied. Check the LubeLogger API key configured in Compose.')
   if (!response.ok) throw new Error('Could not load vehicles. Check the LubeLogger URL and connectivity from the container.')
   const vehicles: unknown = await response.json().catch(() => null)
   if (!Array.isArray(vehicles) || !vehicles.every(isVehicle)) throw new Error('Unexpected vehicle list. Check the LubeLogger URL in Compose.')
-  return vehicles
+  const garage = { vehicles, scope: scope ?? '' }
+  if (garage.scope && !signal.aborted) await save('garage', garage).catch(() => {})
+  return garage
 }

@@ -22,6 +22,11 @@ records.set('7service', [
   { id: 1, date: '11/29/2026', cost: 25, description: 'Tire rotation', notes: 'Front to rear', odometer: '1900' },
   { id: 2, date: '12/1/2026', cost: 100, description: 'Future service', odometer: '2200' }
 ])
+let reminderId = 2
+const reminders = [
+  { Id: '1', VehicleId: '7', Description: 'Inspection', UserMetric: 'Date', Urgency: 'NotUrgent', DueDate: '2027-01-20' },
+  { id: 2, vehicleId: 7, description: 'Oil change', userMetric: 'Odometer', urgency: 'Urgent', dueOdometer: 2500, dueDistance: 600 }
+]
 createServer(async (req, res) => {
   if (req.url === '/') return res.end('ready')
   if (req.headers['x-api-key'] !== 'test-key') return res.writeHead(401).end()
@@ -30,13 +35,29 @@ createServer(async (req, res) => {
     const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2WsAAAAASUVORK5CYII='
     return res.writeHead(200, { 'Content-Type': 'image/png' }).end(Buffer.from(pixel, 'base64'))
   }
-  if (url.pathname === '/prefix/api/vehicle/reminders' && req.method === 'GET') {
+  const reminder = /^\/prefix\/api\/vehicle\/reminders(?:\/(add|update|delete))?$/.exec(url.pathname)
+  if (reminder) {
     if (req.headers['culture-invariant'] !== 'true') return res.writeHead(400).end()
-    return res.end(JSON.stringify(url.searchParams.get('vehicleId') === '7' ? [
-      { Id: '1', Description: 'Inspection', UserMetric: 'Date', Urgency: 'NotUrgent', DueDate: '2027-01-20' },
-      { id: 2, description: 'Oil change', userMetric: 'Odometer', urgency: 'Urgent', dueOdometer: 2500, dueDistance: 600 }
-    ] : []))
+    const vehicleId = url.searchParams.get('vehicleId')
+    if (req.method === 'GET') return res.end(JSON.stringify(reminders.filter(row => String(row.vehicleId ?? row.VehicleId) === vehicleId)))
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const form = Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()))
+    if (req.method === 'POST' && reminder[1] === 'add' && vehicleId) {
+      const row = { ...form, vehicleId, id: ++reminderId, userMetric: form.metric, urgency: 'NotUrgent' }
+      reminders.push(row)
+      return res.end(JSON.stringify({ success: true, additionalData: { recordId: row.id } }))
+    }
+    const id = Number(form.id ?? url.searchParams.get('id'))
+    const index = reminders.findIndex(row => Number(row.id ?? row.Id) === id)
+    if (index < 0) return res.writeHead(404).end()
+    if (req.method === 'PUT' && reminder[1] === 'update') {
+      reminders[index] = { ...reminders[index], ...form, userMetric: form.metric }
+    } else if (req.method === 'DELETE' && reminder[1] === 'delete') reminders.splice(index, 1)
+    else return res.writeHead(405).end()
+    return res.end(JSON.stringify({ success: true }))
   }
+  if (url.pathname === '/prefix/api/vehicle/odometerrecords/latest') return res.end('1900')
   const match = /^\/prefix\/api\/vehicle\/(gas|service|repair|upgrade|tax)records(\/add)?$/.exec(url.pathname)
   if (match) {
     if (req.headers['culture-invariant'] !== 'true') return res.writeHead(400).end()
@@ -49,12 +70,13 @@ createServer(async (req, res) => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     const form = Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()))
-    if (!form.vehicleId || !/^\d{2}\/\d{2}\/\d{4}$/.test(form.date)) return res.writeHead(400).end()
+    if (!form.vehicleId || !/^(?:\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})$/.test(form.date)) return res.writeHead(400).end()
     const key = form.vehicleId + match[1]
     const rows = records.get(key) ?? []
     rows.push({ ...form, id: rows.length + 1 })
     records.set(key, rows)
-    return res.end('true')
+    if (match[1] === 'service' && form.description?.startsWith('Maintenance recovery ')) return req.socket.destroy()
+    return res.end(match[1] === 'service' ? JSON.stringify({ success: true, additionalData: { recordId: rows.length } }) : 'true')
   }
   if (req.url !== '/prefix/api/vehicles' || req.method !== 'GET') return res.writeHead(404).end()
   res.end(await readFile(new URL('garage.json', fixtures)))

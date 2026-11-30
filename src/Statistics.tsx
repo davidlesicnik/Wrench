@@ -1,3 +1,4 @@
+import { SegmentedControl } from './SegmentedControl'
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { formatExpenseAmount as money, todayDate, types, type useExpenseHistory } from './expenseHistory'
 import { calculateStatistics, periods, type Period } from './statisticsCalculator'
@@ -19,19 +20,6 @@ const unavailable = '—'
 
 type Stats = ReturnType<typeof calculateStatistics>
 type Point = { date: string, value: number }
-
-function Segments<T extends string>({ label, options, value, select }: {
-  label: string, options: readonly T[], value: T, select: (value: T) => void
-}) {
-  return <div className="garage-segments" role="group" aria-label={label}>
-    {options.map(option => <button type="button" key={option} aria-pressed={option === value}
-      onClick={() => {
-        if (option === value) return
-        playHaptic('selection')
-        select(option)
-      }}>{option}</button>)}
-  </div>
-}
 
 function Insight({ title, value, note, children }: {
   title: string, value: string, note: string, children?: ReactNode
@@ -189,7 +177,7 @@ export function Statistics({ vehicle, expenses }: { vehicle: Vehicle, expenses: 
   const difference = stats?.comparison ? stats.total - stats.comparison.previous : 0
 
   return <div className="stats-content" {...swipe}>
-    <Segments label="Time period" options={periods} value={period} select={setPeriod}/>
+    <SegmentedControl label="Time period" options={periods} value={period} select={setPeriod}/>
     {loading && <p role="status" className="stats-note">{history ? 'Refreshing statistics…' : 'Loading statistics…'}</p>}
     {error && <p role="alert" className="panel-card">Could not load statistics. <button className="secondary" onClick={refresh}>Retry</button></p>}
     {stats && !error && <>
@@ -203,7 +191,7 @@ export function Statistics({ vehicle, expenses }: { vehicle: Vehicle, expenses: 
           <p className="stats-note">Compared with {fullDate.formatRange(new Date(stats.comparison.previousStart), new Date(stats.comparison.previousEnd))}</p>
         </>}
       </Insight>
-      <Segments label="Statistics section" options={sections} value={section} select={setSection}/>
+      <SegmentedControl label="Statistics section" options={sections} value={section} select={setSection}/>
       {stats.count === 0 && <p className="stats-note">{missing.length ? 'No expenses in the available categories.' : 'No expenses in this period.'}</p>}
       {section === 'Spending' && <Spending key={period} stats={stats} vehicle={vehicle} missing={missing}/>}
       {section === 'Fuel' && <Fuel key={period} stats={stats} vehicle={vehicle} missing={missing.includes('Fuel')}/>}

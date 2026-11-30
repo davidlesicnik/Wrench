@@ -31,15 +31,3 @@
   scroll-padding-top: calc(4rem + env(safe-area-inset-top));
   scroll-padding-bottom: var(--bottom-nav-space);
 }
-
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root:has(.bottom-nav) {
-    background-image:
-      radial-gradient(ellipse at 88% 4%, light-dark(#dce8f9, #121d31), transparent 58%),
-      radial-gradient(ellipse at 5% 98%, light-dark(#dfe9f7, #101e28), transparent 62%);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root:has(.bottom-nav) { background-image: none; }
-}
