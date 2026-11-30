@@ -10,7 +10,7 @@
   --action: light-dark(#225f45, #acd6b9);
   --on-action: light-dark(#fff, #133722);
   --radius: 20px;
-  --bottom-nav-height: calc(3.5rem + env(safe-area-inset-bottom));
+  --bottom-nav-height: calc(4.5rem + env(safe-area-inset-bottom));
   scroll-padding-bottom: var(--bottom-nav-height);
   background: var(--canvas); color: var(--ink);
 }
@@ -96,18 +96,22 @@ button:disabled { opacity: .6; }
 
 .bottom-nav {
   position: fixed; z-index: 2; inset: auto 0 0;
-  padding: .35rem max(.5rem, env(safe-area-inset-right)) calc(.35rem + env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
-  background: var(--paper); border-top: 1px solid var(--line);
+  padding: .375rem env(safe-area-inset-right) calc(.375rem + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  background: color-mix(in srgb, var(--paper) 94%, transparent); border-top: 1px solid var(--line);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
 .bottom-nav-items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 44rem; margin: auto; }
 .bottom-nav-items :is(a, button) {
-  display: grid; place-items: center; min-height: 44px; padding: .15rem; border-radius: var(--radius);
-  background: transparent; color: var(--muted); font-size: .75rem; line-height: 1.2; font-weight: 650;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1875rem;
+  min-height: 3.5rem; padding: .125rem; border-radius: var(--radius);
+  background: transparent; color: var(--muted); font-size: .75rem; line-height: 1.2; font-weight: 550;
   text-align: center; text-decoration: none; overflow-wrap: anywhere;
 }
-.bottom-nav-items button:disabled { cursor: default; }
-.bottom-nav-items a { color: var(--action); }
-.bottom-nav-items a:is(:hover, [aria-current=page]) { background: var(--tint); }
+.bottom-nav-icon { display: grid; place-items: center; width: 3.25rem; height: 2rem; border-radius: 999px; }
+.bottom-nav-icon svg { width: 1.375rem; height: 1.375rem; }
+.bottom-nav-items button:disabled { cursor: default; opacity: .8; }
+.bottom-nav-items a:is(:hover, [aria-current=page]) .bottom-nav-icon { background: var(--tint); }
+.bottom-nav-items a[aria-current=page] { color: var(--action); font-weight: 700; }
 
 .expense-editor[open] { display: contents; color: inherit; }
 [data-platform=ios] .masthead {

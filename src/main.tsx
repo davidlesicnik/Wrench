@@ -43,15 +43,33 @@ function Brand({ theme, selectTheme, ios }: { theme: Theme, selectTheme: (value:
   </div>
 }
 
+const navigationIcons = {
+  Home: 'm3 10 9-7 9 7 M5 9v11h5v-6h4v6h5V9',
+  Expenses: 'M6 3l2 2 2-2 2 2 2-2 2 2 2-2v18l-2-2-2 2-2-2-2 2-2-2-2 2z M9 9h6 M9 13h6',
+  Stats: 'M4 4v16h16 M8 16v-4 M13 16V8 M18 16V5',
+  Maintenance: 'M21 7a5 5 0 0 1-6.8 4.7l-7.9 8a2.1 2.1 0 1 1-3-3l8-7.9A5 5 0 0 1 17 2l-3 3 1 3 3 1 3-3z'
+}
+
+function NavigationLabel({ label }: { label: keyof typeof navigationIcons }) {
+  return <>
+    <span className="bottom-nav-icon" aria-hidden="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={navigationIcons[label]}/>
+      </svg>
+    </span>
+    <span>{label}</span>
+  </>
+}
+
 function BottomNavigation() {
   const { pathname } = useLocation()
   const expensePath = expenseRoute.test(pathname) ? pathname : '/garage'
   return <nav className="bottom-nav" aria-label="Main navigation">
     <div className="bottom-nav-items">
-      <button type="button" disabled>Home</button>
-      <Link to={expensePath} aria-current={pathname === expensePath ? 'page' : undefined}>Expenses</Link>
-      <button type="button" disabled>Stats</button>
-      <button type="button" disabled>Maintenance</button>
+      <button type="button" disabled><NavigationLabel label="Home"/></button>
+      <Link to={expensePath} aria-current={pathname === expensePath ? 'page' : undefined}><NavigationLabel label="Expenses"/></Link>
+      <button type="button" disabled><NavigationLabel label="Stats"/></button>
+      <button type="button" disabled><NavigationLabel label="Maintenance"/></button>
     </div>
   </nav>
 }

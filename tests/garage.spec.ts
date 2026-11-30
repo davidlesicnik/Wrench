@@ -43,6 +43,10 @@ test('keeps the bottom navigation available with only Expenses enabled', async (
   await page.goto('/')
   const navigation = page.getByRole('navigation', { name: 'Main navigation' })
   const expenses = navigation.getByRole('link', { name: 'Expenses' })
+  await expect(navigation.locator('svg[aria-hidden="true"]')).toHaveCount(4)
+  const icon = await expenses.locator('svg').boundingBox()
+  const label = await expenses.getByText('Expenses', { exact: true }).boundingBox()
+  expect(icon!.y + icon!.height).toBeLessThan(label!.y)
   for (const name of ['Home', 'Stats', 'Maintenance']) {
     await expect(navigation.getByRole('button', { name })).toBeDisabled()
   }
