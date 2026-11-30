@@ -3,14 +3,12 @@ import { expect, test } from '@playwright/test'
 test.use({ locale: 'en-US', timezoneId: 'America/Los_Angeles' })
 
 test('groups calendar dates and filters totals locally, including after a save', async ({ page, browserName }) => {
-  const monthlyVehicle = browserName === 'chromium' ? 'Monthly Chromium' : 'Monthly WebKit'
   let historyRequests = 0
   page.on('request', request => {
     if (request.method() === 'GET' && /\/api\/vehicles\/\d+\/expenses$/.test(request.url())) historyRequests++
   })
 
-  await page.goto('/')
-  await page.getByRole('link', { name: new RegExp(monthlyVehicle) }).click()
+  await page.goto('/vehicles/' + (browserName === 'chromium' ? 4 : 5) + '/expenses')
   const picker = page.getByRole('combobox', { name: 'Category', exact: true })
   await expect(picker).toHaveValue('All')
   await expect(picker.locator('option')).toHaveText(['All', 'Fuel', 'Service', 'Repair', 'Upgrade', 'Tax'])
@@ -43,6 +41,7 @@ test('groups calendar dates and filters totals locally, including after a save',
   await picker.selectOption('Fuel')
   await page.getByRole('link', { name: /My vehicles/ }).click()
   await page.getByRole('link', { name: /Example Volt/ }).click()
+  await page.getByRole('link', { name: 'View all' }).click()
   await expect(picker).toHaveValue('All')
   await expect(page.getByText('No expenses yet.')).toBeVisible()
   await expect(headings).toHaveCount(0)

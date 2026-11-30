@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react'
+
+export const types = ['Fuel', 'Service', 'Repair', 'Upgrade', 'Tax']
+type Expense = {
+  id: number | string
+  type: string
+  date: string
+  cost: number | string
+  description?: string
+  notes?: string
+  odometer?: number | string | null
+  fuelConsumed?: number | string | null
+  isFillToFull?: boolean | string | null
+  missedFuelUp?: boolean | string | null
+}
+export type LoadedExpense = Expense & { calendarDate: string, cents: number }
+type History = { rows: LoadedExpense[], missing: string[] }
+
+export function calendarDate(value: string) {
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(value)
+  const local = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value)
+  const date = iso?.[1] ?? (local && `${local[3]}-${local[1].padStart(2, '0')}-${local[2].padStart(2, '0')}`)
+  if (!date) return ''
+  const utc = new Date(date)
+  return Number.isFinite(utc.getTime()) && utc.toISOString().slice(0, 10) === date ? date : ''
+}
+
+export function todayDate(now = new Date()) {
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
+export const money = new Intl.NumberFormat('en-US', {
+  useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
+})
+
+export function expenseUrl(vehicleId: number) {
+  return `/api/vehicles/${vehicleId}/expenses`
+}
+
+export function useExpenseHistory(vehicleId: number) {
+  const [history, setHistory] = useState<History | null>(null)
+  const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  function refresh() {
+    setError(false)
+    setAttempt(value => value + 1)
+  }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function load() {
+      try {
+        const response = await fetch(expenseUrl(vehicleId), { signal: controller.signal })
+        if (!response.ok) throw new Error()
+        const { rows, missing }: { rows: Expense[], missing: string[] } = await response.json()
+        const expenses = rows.map(row => ({
+          ...row, calendarDate: calendarDate(row.date), cents: Number(money.format(Number(row.cost)).replace('.', ''))
+        })).sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
+        if (!controller.signal.aborted) setHistory({ rows: expenses, missing })
+      } catch { if (!controller.signal.aborted) setError(true) }
+    }
+    void load()
+    return () => controller.abort()
+  }, [vehicleId, attempt])
+
+  return { history, error, refresh }
+}
