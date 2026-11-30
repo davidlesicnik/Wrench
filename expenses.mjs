@@ -24,17 +24,26 @@ function formFor(input, vehicleId) {
   return form
 }
 
+export async function vehicleRecords(resource, vehicleId, base, options) {
+  const url = new URL('api/vehicle/' + resource, base)
+  url.searchParams.set('vehicleId', vehicleId)
+  const response = await requestUpstream(url, options)
+  if (!response.ok) throw new Error('Could not load vehicle records')
+  const rows = await response.json()
+  if (!Array.isArray(rows)) throw new Error('Expected a list of vehicle records')
+  return rows
+}
+
 export async function expenses(req, res, vehicleId, base, apiKey) {
   const options = { headers: { 'x-api-key': apiKey, 'culture-invariant': 'true' } }
   try {
     if (req.method === 'GET') {
       const lists = await Promise.allSettled(Object.entries(families).map(async ([type, family]) => {
-        const url = new URL('api/vehicle/' + family + 'records', base)
-        url.searchParams.set('vehicleId', vehicleId)
-        const response = await requestUpstream(url, options)
-        if (!response.ok) throw new Error()
-        const rows = await response.json()
-        return rows.map(row => ({ id: row.id, type, date: row.date, cost: row.cost, description: row.description, notes: row.notes }))
+        const rows = await vehicleRecords(family + 'records', vehicleId, base, options)
+        return rows.map(row => ({
+          id: row.id, type, date: row.date, cost: row.cost, description: row.description, notes: row.notes,
+          odometer: row.odometer, fuelConsumed: row.fuelConsumed, isFillToFull: row.isFillToFull, missedFuelUp: row.missedFuelUp
+        }))
       }))
       const rows = lists.flatMap(list => list.status === 'fulfilled' ? list.value : [])
       const missing = Object.keys(families).filter((_, index) => lists[index].status === 'rejected')

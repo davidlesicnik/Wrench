@@ -1,5 +1,5 @@
 import { requestUpstream } from './upstream.mjs'
-import { expenses } from './expenses.mjs'
+import { expenses, vehicleRecords } from './expenses.mjs'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 
@@ -28,6 +28,16 @@ createServer(async (req, res) => {
   const match = /^\/api\/vehicles\/([1-9]\d*)\/expenses$/.exec(req.url)
   if (match) return expenses(req, res, match[1], base, apiKey)
   if (req.method !== 'GET') return res.writeHead(405, { Allow: 'GET' }).end()
+  const reminders = /^\/api\/vehicles\/([1-9]\d*)\/reminders$/.exec(req.url)
+  if (reminders) {
+    try {
+      const rows = await vehicleRecords('reminders', reminders[1], base, {
+        headers: { 'x-api-key': apiKey, 'culture-invariant': 'true' }
+      })
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(rows))
+    } catch { res.writeHead(502).end() }
+    return
+  }
   const photo = /^\/api\/vehicles\/([1-9]\d*)\/photo$/.exec(req.url)
   if (photo) {
     const url = photoUrls.get(photo[1])
@@ -63,7 +73,7 @@ createServer(async (req, res) => {
   }
   const path = req.url?.split('?')[0]
   const asset = /^\/assets\/[\w.-]+\.(js|css)$/.exec(path)
-  if (!asset && !['/', '/login', '/garage'].includes(path) && !/^\/vehicles\/[1-9]\d*\/expenses$/.test(path)) return res.writeHead(404).end()
+  if (!asset && !['/', '/login', '/garage'].includes(path) && !/^\/vehicles\/[1-9]\d*\/(home|expenses)$/.test(path)) return res.writeHead(404).end()
   try {
     const body = await readFile(new URL('dist' + (asset ? path : '/index.html'), import.meta.url))
     const type = asset ? (asset[1] === 'js' ? 'text/javascript' : 'text/css') : 'text/html'

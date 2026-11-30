@@ -7,6 +7,8 @@ export interface Vehicle {
   licensePlate?: string | null
   soldDate?: string | null
   isElectric?: boolean
+  useHours?: boolean
+  odometerUnit?: string | null
 }
 
 function isVehicle(value: unknown): value is Vehicle {
@@ -15,6 +17,8 @@ function isVehicle(value: unknown): value is Vehicle {
   return Number.isInteger(v.id) && typeof v.make === 'string' && typeof v.model === 'string'
     && Number.isInteger(v.year) && (v.licensePlate == null || typeof v.licensePlate === 'string')
     && (v.soldDate == null || typeof v.soldDate === 'string')
+    && (v.useHours == null || typeof v.useHours === 'boolean')
+    && (v.odometerUnit == null || typeof v.odometerUnit === 'string')
     && (v.isElectric == null || typeof v.isElectric === 'boolean')
 }
 

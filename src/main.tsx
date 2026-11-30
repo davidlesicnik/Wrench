@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fetchVehicles, type Vehicle } from './vehicles'
 import { BrowserRouter, Link, useLocation } from 'react-router-dom'
 import { Expenses } from './Expenses'
+import { Home } from './Home'
 import './style.css'
 
 // iPadOS can request desktop pages and identify itself as a touch-enabled Mac.
@@ -22,24 +23,28 @@ function readTheme(): Theme {
 }
 
 const initialTheme = readTheme()
-const expenseRoute = /^\/vehicles\/(\d+)\/expenses$/
+const vehicleRoute = /^\/vehicles\/([1-9]\d*)\/(home|expenses)$/
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.platform = theme === 'auto' ? deviceTheme : theme
 }
 applyTheme(initialTheme)
 
-function Brand({ theme, selectTheme, ios }: { theme: Theme, selectTheme: (value: Theme) => void, ios: boolean }) {
-  const inVehicle = expenseRoute.test(useLocation().pathname)
+function ThemePicker({ theme, selectTheme }: { theme: Theme, selectTheme: (value: Theme) => void }) {
+  return <label className="theme-picker"><span>Theme</span>
+    <select value={theme} onChange={event => selectTheme(event.target.value as Theme)}>
+      <option value="auto">Auto</option>
+      <option value="ios">iOS</option>
+      <option value="android">Android</option>
+    </select>
+  </label>
+}
+
+function Brand({ themePicker, ios }: { themePicker: ReactNode, ios: boolean }) {
+  const inVehicle = vehicleRoute.test(useLocation().pathname)
   return <div className="masthead">{ios && inVehicle ? <Link className="back-link" to="/">‹ My vehicles</Link> : <Link to="/" aria-label="Wrench garage">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m6 7 4 15 6-9 4 9L27 7" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round"/></svg>
     Wrench</Link>}
-    <label className="theme-picker">Theme
-      <select value={theme} onChange={event => selectTheme(event.target.value as Theme)}>
-        <option value="auto">Auto</option>
-        <option value="ios">iOS</option>
-        <option value="android">Android</option>
-      </select>
-    </label>
+    {themePicker}
   </div>
 }
 
@@ -63,10 +68,13 @@ function NavigationLabel({ label }: { label: keyof typeof navigationIcons }) {
 
 function BottomNavigation() {
   const { pathname } = useLocation()
-  const expensePath = expenseRoute.test(pathname) ? pathname : '/garage'
+  const vehicle = vehicleRoute.exec(pathname)
+  const homePath = vehicle && `/vehicles/${vehicle[1]}/home`
+  const expensePath = vehicle ? `/vehicles/${vehicle[1]}/expenses` : '/garage'
   return <nav className="bottom-nav" aria-label="Main navigation">
     <div className="bottom-nav-items">
-      <button type="button" disabled><NavigationLabel label="Home"/></button>
+      {homePath ? <Link to={homePath} aria-current={pathname === homePath ? 'page' : undefined}><NavigationLabel label="Home"/></Link>
+        : <button type="button" disabled><NavigationLabel label="Home"/></button>}
       <Link to={expensePath} aria-current={pathname === expensePath ? 'page' : undefined}><NavigationLabel label="Expenses"/></Link>
       <button type="button" disabled><NavigationLabel label="Stats"/></button>
       <button type="button" disabled><NavigationLabel label="Maintenance"/></button>
@@ -76,7 +84,7 @@ function BottomNavigation() {
 
 function Card({ vehicle: v }: { vehicle: Vehicle }) {
   const [failed, setFailed] = useState(false)
-  return <li className="vehicle"><Link to={`/vehicles/${v.id}/expenses`}>
+  return <li className="vehicle"><Link to={`/vehicles/${v.id}/home`}>
     <div className="vehicle-media">{v.photoUrl && !failed
       ? <img className="vehicle-photo" src={v.photoUrl} loading="lazy" alt="" onError={() => setFailed(true)}/>
       : <div className="placeholder" aria-hidden="true"><svg viewBox="0 0 120 52" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
@@ -106,7 +114,7 @@ function Garage({ vehicles, ios }: { vehicles: Vehicle[], ios: boolean }) {
 }
 
 
-function App({ ios }: { ios: boolean }) {
+function App({ ios, themePicker }: { ios: boolean, themePicker: ReactNode }) {
   const location = useLocation()
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null)
   const [error, setError] = useState('')
@@ -120,10 +128,15 @@ function App({ ios }: { ios: boolean }) {
     })
     return () => controller.abort()
   }, [attempt])
-  const match = expenseRoute.exec(location.pathname)
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname, location.search])
+  const match = vehicleRoute.exec(location.pathname)
   if (vehicles && match) {
     const vehicle = vehicles.find(v => v.id === Number(match[1]))
-    return vehicle ? <Expenses key={vehicle.id} vehicle={vehicle} ios={ios}/> : <main><h1>Vehicle unavailable</h1><a href="/">Back to garage</a></main>
+    if (!vehicle) return <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>
+    return match[2] === 'home' ? <Home key={vehicle.id} vehicle={vehicle} ios={ios} themePicker={themePicker}/>
+      : <Expenses key={vehicle.id} vehicle={vehicle} ios={ios}/>
   }
   if (vehicles) return <Garage vehicles={vehicles} ios={ios}/>
   return <main><h1>My vehicles</h1>{error ? <>
@@ -133,6 +146,7 @@ function App({ ios }: { ios: boolean }) {
 }
 
 function Wrench() {
+  const isHome = vehicleRoute.exec(useLocation().pathname)?.[2] === 'home'
   const [theme, setTheme] = useState(initialTheme)
   function selectTheme(value: Theme) {
     applyTheme(value)
@@ -143,7 +157,9 @@ function Wrench() {
     } catch { /* Keep the selection for this session. */ }
   }
   const ios = (theme === 'auto' ? deviceTheme : theme) === 'ios'
-  return <><Brand theme={theme} selectTheme={selectTheme} ios={ios}/><App ios={ios}/><BottomNavigation/></>
+  const themePicker = <ThemePicker theme={theme} selectTheme={selectTheme}/>
+  return <>{!isHome && <Brand themePicker={themePicker} ios={ios}/>}
+    <App ios={ios} themePicker={themePicker}/><BottomNavigation/></>
 }
 
 createRoot(document.getElementById('root')!).render(<BrowserRouter><Wrench/></BrowserRouter>)

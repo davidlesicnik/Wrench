@@ -1,26 +1,12 @@
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Vehicle } from './vehicles'
 
-type Expense = { id: number | string, type: string, date: string, cost: number | string, description?: string, notes?: string }
-const types = ['Fuel', 'Service', 'Repair', 'Upgrade', 'Tax']
-type LoadedExpense = Expense & { calendarDate: string, cents: number }
+import { calendarDate, expenseUrl, money, todayDate, types, useExpenseHistory, type LoadedExpense } from './expenseHistory'
 
-function calendarDate(value: string) {
-  const iso = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(value)
-  const local = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value)
-  const date = iso?.[1] ?? (local && `${local[3]}-${local[1].padStart(2, '0')}-${local[2].padStart(2, '0')}`)
-  if (!date) return ''
-  const utc = new Date(date)
-  return Number.isFinite(utc.getTime()) && utc.toISOString().startsWith(date) ? date : ''
-}
-
-const money = new Intl.NumberFormat('en-US', {
-  useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2
-})
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-function ExpenseForm({ ios, url, close, saved }: { ios: boolean, url: string, close: () => void, saved: () => void }) {
+export function ExpenseForm({ ios, url, close, saved, modal = ios }: { ios: boolean, url: string, close: () => void, saved: () => void, modal?: boolean }) {
   const [type, setType] = useState('Fuel')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,12 +15,11 @@ function ExpenseForm({ ios, url, close, saved }: { ios: boolean, url: string, cl
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const sheet = dialog.current!
-    if (ios) sheet.showModal()
+    if (modal) sheet.showModal()
     else sheet.show()
     return () => sheet.close()
-  }, [ios])
-  const now = new Date()
-  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  }, [modal])
+  const today = todayDate()
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (sending.current || uncertain) return
@@ -86,41 +71,24 @@ function ExpenseForm({ ios, url, close, saved }: { ios: boolean, url: string, cl
 }
 
 export function Expenses({ vehicle, ios }: { vehicle: Vehicle, ios: boolean }) {
-  const url = '/api/vehicles/' + vehicle.id + '/expenses'
-  const [history, setHistory] = useState<{ rows: LoadedExpense[], missing: string[] } | null>(null)
-  const [error, setError] = useState(false)
+  const { history, error, refresh } = useExpenseHistory(vehicle.id)
+  const [params] = useSearchParams()
+  const monthToDate = calendarDate(params.get('through') ?? '')
   const [category, setCategory] = useState('All')
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [attempt, setAttempt] = useState(0)
   const addButton = useRef<HTMLButtonElement>(null)
   function finishEditing() {
     setEditing(false)
     refresh()
     requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }))
   }
-  function refresh() { setError(false); setAttempt(a => a + 1) }
-  useEffect(() => {
-    const controller = new AbortController()
-    async function load() {
-      try {
-        const response = await fetch(url, { signal: controller.signal })
-        if (!response.ok) throw new Error()
-        const { rows, missing }: { rows: Expense[], missing: string[] } = await response.json()
-        const expenses = rows.map(row => ({
-          ...row, calendarDate: calendarDate(row.date), cents: Number(money.format(Number(row.cost)).replace('.', ''))
-        })).sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
-        if (!controller.signal.aborted) setHistory({ rows: expenses, missing })
-      } catch { if (!controller.signal.aborted) setError(true) }
-    }
-    void load()
-    return () => controller.abort()
-  }, [url, attempt])
   const all = category === 'All'
   const unavailable = history?.missing.filter(type => all || type === category) ?? []
-  const rows = history?.rows.filter(row => all || row.type === category)
+  const rows = history?.rows.filter(row => (all || row.type === category)
+    && (!monthToDate || (row.calendarDate.startsWith(monthToDate.slice(0, 7)) && row.calendarDate <= monthToDate)))
   return <main>{!ios && <Link to="/">‹ My vehicles</Link>}<h1>{vehicle.make} {vehicle.model}</h1>
-    {editing && <ExpenseForm ios={ios} url={url} close={finishEditing} saved={() => { setSaved(true); finishEditing() }}/>}
+    {editing && <ExpenseForm ios={ios} url={expenseUrl(vehicle.id)} close={finishEditing} saved={() => { setSaved(true); finishEditing() }}/>}
     {(!editing || ios) && <>
       <header><h2>Expenses</h2><button ref={addButton} aria-label="Add expense" className="add-expense" onClick={() => { setSaved(false); setEditing(true) }}>{ios ? '+' : 'Add expense'}</button></header>
       <label className="expense-category">Category
@@ -128,12 +96,13 @@ export function Expenses({ vehicle, ios }: { vehicle: Vehicle, ios: boolean }) {
           {['All', ...types].map(type => <option key={type}>{type}</option>)}
         </select>
       </label>
+      {monthToDate && <p>This month to date · <Link to={`/vehicles/${vehicle.id}/expenses`}>Show all dates</Link></p>}
       {saved && <p role="status">Expense saved.</p>}
       {(error || unavailable.length > 0) && <p role="alert">Could not load {error ? 'all' : unavailable.join(', ')} expenses. <button onClick={refresh}>Retry</button></p>}
       {!error && (!rows ? <p role="status">Loading expenses…</p> :
         !all && unavailable.length ? null :
         rows.length ? <ExpenseList rows={rows} partial={unavailable.length > 0}/> :
-        all ? <p>{unavailable.length ? 'No entries in the available categories.' : 'No expenses yet.'}</p> :
+        all ? <p>{unavailable.length ? 'No entries in the available categories.' : monthToDate ? 'No expenses so far this month.' : 'No expenses yet.'}</p> :
         <div><p>No {category.toLowerCase()} expenses yet.</p>
           <button onClick={() => setCategory('All')}>Show all expenses</button>
         </div>)}
