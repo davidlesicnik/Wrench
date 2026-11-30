@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { formatExpenseAmount, numberValue, type LoadedExpense } from './expenseHistory'
 import { Icon } from './Icon'
 
+const expenseIcons = { Fuel: 'fuel', Service: 'tool', Repair: 'repair', Upgrade: 'upgrade', Tax: 'receipt' } as const
+
 const reading = new Intl.NumberFormat()
 const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const longDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
@@ -37,7 +39,7 @@ export function ExpenseActivity({ rows, unit, showNotes = false }: {
   return <>
     <ul className="expense-activity">{rows.map(row => {
       const odometer = numberValue(row.odometer)
-      const icon = row.type === 'Fuel' ? 'fuel' : row.type === 'Upgrade' ? 'upgrade' : row.type === 'Tax' ? 'tax' : 'tool'
+      const icon = expenseIcons[row.type as keyof typeof expenseIcons] ?? 'receipt'
       return <li key={row.type + ':' + row.id}><button type="button" onClick={() => setSelected(row)}>
         <span className={`expense-icon expense-icon-${row.type.toLowerCase()}`}><Icon name={icon}/></span>
         <span className="expense-copy">

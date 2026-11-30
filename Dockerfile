@@ -4,12 +4,14 @@ COPY package*.json ./
 RUN npm ci
 COPY index.html tsconfig.json ./
 COPY src ./src
+COPY public ./public
 RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
 COPY --from=build /app/dist ./dist
 COPY server.mjs expenses.mjs upstream.mjs ./
+COPY licenses ./licenses
 USER node
 EXPOSE 8080
 CMD ["node", "server.mjs"]

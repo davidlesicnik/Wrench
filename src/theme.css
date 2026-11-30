@@ -22,7 +22,8 @@
   --section-gap: 1.125rem;
   --section-title-size: 1.08rem;
   --bottom-nav-height: calc(4.5rem + env(safe-area-inset-bottom));
-  scroll-padding-bottom: var(--bottom-nav-height);
   background: var(--canvas);
   color: var(--ink);
 }
+
+:root:has(.bottom-nav) { scroll-padding-bottom: var(--bottom-nav-height); }
