@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { playHaptic, playSelectionTick } from './haptics'
 
 type Series = { kind: 'fuel' | 'other', values: (number | null)[] }
 
@@ -100,7 +101,10 @@ export function StatisticsChart({ title, labels, series, selected, onSelect, for
     const rect = plot.getBoundingClientRect()
     const fraction = (x - rect.left - inset) / (rect.width - 2 * inset)
     const index = Math.max(0, Math.min(last, Math.round(fraction * last)))
-    if (index !== selected) onSelect(index)
+    if (index !== selected) {
+      playSelectionTick()
+      onSelect(index)
+    }
   }
 
   return <div className="stats-chart">
@@ -143,7 +147,9 @@ export function StatisticsChart({ title, labels, series, selected, onSelect, for
           else if (key === 'Enter' || key === ' ') index = current
           else return
           event.preventDefault()
-          onSelect(Math.max(0, Math.min(last, index)))
+          const next = Math.max(0, Math.min(last, index))
+          if (next !== selected) playHaptic('selection')
+          onSelect(next)
         }}/>
       <div className="stats-chart-dates" aria-hidden="true">
         <span>{labels[0]}</span>

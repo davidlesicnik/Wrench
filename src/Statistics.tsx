@@ -2,6 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { formatExpenseAmount as money, todayDate, types, type useExpenseHistory } from './expenseHistory'
 import { calculateStatistics, periods, type Period } from './statisticsCalculator'
 import { StatisticsChart } from './StatisticsChart'
+import { playHaptic } from './haptics'
 import { consumptionUnit, odometerUnit, type Vehicle } from './vehicles'
 import { useSheetSwipe } from './useSheetSwipe'
 
@@ -24,7 +25,11 @@ function Segments<T extends string>({ label, options, value, select }: {
 }) {
   return <div className="garage-segments" role="group" aria-label={label}>
     {options.map(option => <button type="button" key={option} aria-pressed={option === value}
-      onClick={() => select(option)}>{option}</button>)}
+      onClick={() => {
+        if (option === value) return
+        playHaptic('selection')
+        select(option)
+      }}>{option}</button>)}
   </div>
 }
 
@@ -65,7 +70,10 @@ function MonthlyTrend({ months, missing, fuelLabel }: {
       describe={i => `${labels[i]}, ${fuelLabel} ${fuelAt(i)}, ${otherLabel} ${otherAt(i)}`}/>
     <div className="stats-month">
       <label htmlFor={monthId}>Month</label>
-      <select id={monthId} value={months[index].date} onChange={event => setSelection(event.target.value)}>
+      <select id={monthId} value={months[index].date} onChange={event => {
+        playHaptic('selection')
+        setSelection(event.target.value)
+      }}>
         {months.map((point, i) => <option value={point.date} key={point.date}>{labels[i]}</option>)}
       </select>
     </div>
@@ -174,7 +182,10 @@ export function Statistics({ vehicle, expenses }: { vehicle: Vehicle, expenses: 
   const stats = useMemo(() => history && calculateStatistics(history.rows, period, today, vehicle.useHours ? 1 : 100),
     [history, period, today, vehicle.useHours])
   const missing = history?.missing ?? []
-  const swipe = useSheetSwipe(refresh, () => window.scrollY <= 0 && !loading)
+  const swipe = useSheetSwipe(() => {
+    playHaptic('impact')
+    refresh()
+  }, () => window.scrollY <= 0 && !loading)
   const difference = stats?.comparison ? stats.total - stats.comparison.previous : 0
 
   return <div className="stats-content" {...swipe}>

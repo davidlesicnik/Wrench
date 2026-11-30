@@ -1,5 +1,99 @@
 import { devices, expect, test } from '@playwright/test'
 
+test('moves one selection lens between tabs and respects reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/vehicles/7/expenses')
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  const lens = nav.locator('.bottom-nav-lens')
+  const home = nav.getByRole('link', { name: 'Home' })
+  const expenses = nav.getByRole('link', { name: 'Expenses' })
+  const stats = nav.getByRole('link', { name: 'Stats' })
+  await expect(lens).toHaveCount(1)
+  await expect(lens).toHaveCSS('transition-property', 'transform')
+  await expect(lens).not.toHaveCSS('transition-duration', '0s')
+  await expect.poll(async () => Math.abs((await lens.boundingBox())!.x - (await expenses.boundingBox())!.x)).toBeLessThan(1)
+  const initialLens = await lens.elementHandle()
+
+  const target = (await stats.boundingBox())!
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2)
+  await page.mouse.down()
+  await expect(nav.locator('.bottom-nav-items')).toHaveAttribute('data-pressing', 'true')
+  await page.mouse.up()
+  await expect(nav.locator('.bottom-nav-items')).toHaveAttribute('data-pressing', 'false')
+  await expect(stats).toHaveAttribute('aria-current', 'page')
+  expect(await lens.evaluate((element, initial) => element === initial, initialLens)).toBe(true)
+  await expect.poll(async () => Math.abs((await lens.boundingBox())!.x - (await stats.boundingBox())!.x)).toBeLessThan(1)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(lens).toHaveCSS('transition-duration', '0s')
+  await home.focus()
+  await page.keyboard.press('Enter')
+  await expect(home).toHaveAttribute('aria-current', 'page')
+  expect(Math.abs((await lens.boundingBox())!.x - (await home.boundingBox())!.x)).toBeLessThan(1)
+})
+
+test('drags the selection lens and snaps only to available tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 })
+  await page.goto('/vehicles/7/home')
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  const lens = nav.locator('.bottom-nav-lens')
+  const home = nav.getByRole('link', { name: 'Home' })
+  const stats = nav.getByRole('link', { name: 'Stats' })
+  const { x, y, width, height } = (await home.boundingBox())!
+  const centerX = x + width / 2
+  const centerY = y + height / 2
+  await page.mouse.move(centerX, centerY)
+  await page.mouse.down()
+  await page.mouse.move(centerX + width * 1.4, centerY, { steps: 6 })
+  await expect(home).toHaveAttribute('aria-current', 'page')
+  await expect.poll(async () => (await lens.boundingBox())!.x).toBeGreaterThan(x + width)
+  await expect.poll(async () => (await lens.boundingBox())!.x).toBeLessThan(x + width * 2)
+  await page.mouse.move(centerX + width * 3, centerY, { steps: 6 })
+  await page.mouse.up()
+  await expect(stats).toHaveAttribute('aria-current', 'page')
+  await expect.poll(async () => Math.abs((await lens.boundingBox())!.x - (await stats.boundingBox())!.x)).toBeLessThan(1)
+})
+
+test('lets scrolling content show through the glass and respects increased contrast', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 568 })
+  await page.goto('/vehicles/7/expenses?through=2026-11-30')
+  const toolbar = page.locator('.panel-toolbar')
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  const add = toolbar.getByRole('button', { name: 'Add expense' })
+  await expect(page.getByRole('button', { name: /Tire rotation/ })).toBeVisible()
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await expect(toolbar).toHaveAttribute('data-compact', 'true')
+
+  const alpha = (surface: HTMLElement) => {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')!
+    context.fillStyle = getComputedStyle(surface).backgroundColor
+    context.fillRect(0, 0, 1, 1)
+    return context.getImageData(0, 0, 1, 1).data[3] / 255
+  }
+  for (const surface of [nav, toolbar]) {
+    await expect(surface).toHaveCSS('backdrop-filter', /blur/)
+    expect(await surface.evaluate(alpha)).toBeLessThan(.75)
+  }
+
+  await add.click()
+  const sheet = page.getByRole('dialog', { name: 'Add expense' })
+  await expect(sheet).toHaveCSS('backdrop-filter', /blur/)
+  expect(await sheet.evaluate(alpha)).toBeLessThan(.85)
+
+  await page.emulateMedia({ contrast: 'more' })
+  await expect(sheet).toHaveCSS('backdrop-filter', 'none')
+  expect(await sheet.evaluate(alpha)).toBe(1)
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await expect(toolbar).toHaveAttribute('data-compact', 'true')
+  for (const surface of [nav, toolbar]) {
+    await expect(surface).toHaveCSS('backdrop-filter', 'none')
+    expect(await surface.evaluate(alpha)).toBe(1)
+  }
+})
+
 for (const device of ['iPhone 13', 'Pixel 7']) {
   test.describe(device, () => {
     const { userAgent, viewport, hasTouch, isMobile } = devices[device]
@@ -23,7 +117,11 @@ for (const device of ['iPhone 13', 'Pixel 7']) {
         const sheet = page.getByRole('dialog', { name: 'Add expense' })
         await expect(sheet).toBeVisible()
         expect(await sheet.evaluate(el => el.matches(':modal'))).toBe(true)
-        await expect(sheet.getByRole('switch', { name: 'Filled to full' })).toBeChecked()
+        const full = sheet.getByRole('switch', { name: 'Filled to full' })
+        await expect(full).toBeChecked()
+        await expect(full).toHaveAttribute('switch', '')
+        const supportsNativeSwitch = await full.evaluate(input => 'switch' in input)
+        await expect(full).toHaveCSS('appearance', supportsNativeSwitch ? 'auto' : 'none')
         await page.keyboard.press('Escape')
         await expect(sheet).toHaveCount(0)
         await expect(add).toBeFocused()

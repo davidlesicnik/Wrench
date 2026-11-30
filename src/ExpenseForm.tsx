@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { todayDate, types } from './expenseHistory'
+import { playHaptic } from './haptics'
+import { Switch } from './Switch'
 import { useSheetSwipe } from './useSheetSwipe'
 
 function formValues(form: HTMLFormElement) {
@@ -18,7 +20,7 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
   const initialValues = useRef('')
   const previousFocus = useRef<HTMLElement | null>(null)
   const keepEditing = useRef<HTMLButtonElement>(null)
-  const swipe = useSheetSwipe(requestDismiss)
+  const swipe = useSheetSwipe(() => requestDismiss(true))
 
   useEffect(() => {
     const sheet = dialog.current!
@@ -59,11 +61,12 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
     }
   }, [confirmDiscard])
 
-  function requestDismiss() {
+  function requestDismiss(fromSwipe = false) {
     if (sending.current || confirmDiscard) return
     const fields = form.current!
     if (uncertain || (formValues(fields) === initialValues.current
       && !Array.from(fields.querySelectorAll('input')).some(input => input.validity.badInput))) {
+      if (fromSwipe) playHaptic('impact')
       close()
       return
     }
@@ -71,10 +74,16 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
     previousFocus.current = fields.contains(document.activeElement)
       ? document.activeElement as HTMLElement
       : fields.querySelector('button')
+    playHaptic('warning')
     setConfirmDiscard(true)
   }
 
   const today = todayDate()
+  function reportSaveProblem(message: string, kind: 'error' | 'warning' = 'error') {
+    if (dialog.current?.open) playHaptic(kind)
+    setError(message)
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (sending.current || uncertain) return
@@ -86,12 +95,18 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
     try {
       const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       if (response.ok) { saved(); return }
-      if ([401, 403].includes(response.status)) { setError('The configured key needs permission to add expenses.'); return }
-      if ([400, 413, 422].includes(response.status)) { setError('The expense was rejected. Check the fields and try again.'); return }
+      if ([401, 403].includes(response.status)) {
+        reportSaveProblem('The configured key needs permission to add expenses.')
+        return
+      }
+      if ([400, 413, 422].includes(response.status)) {
+        reportSaveProblem('The expense was rejected. Check the fields and try again.')
+        return
+      }
       throw new Error()
     } catch {
       setUncertain(true)
-      setError('Save could not be confirmed. Check the expense list before entering it again.')
+      reportSaveProblem('Save could not be confirmed. Check the expense list before entering it again.', 'warning')
     } finally {
       sending.current = false
       setBusy(false)
@@ -105,14 +120,17 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
     }}>
   <form ref={form} hidden={confirmDiscard} onSubmit={submit}>
     <header className="editor-bar sheet-swipe-area" {...swipe}>
-      <button className="secondary" type="button" autoFocus disabled={busy} onClick={requestDismiss}>{uncertain ? 'Close' : 'Cancel'}</button>
+      <button className="secondary" type="button" autoFocus disabled={busy} onClick={() => requestDismiss()}>{uncertain ? 'Close' : 'Cancel'}</button>
       <h2 id="expense-title">Add expense</h2>
       <button aria-label="Save expense" disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
     </header>
     {error && <p className="editor-error" role="alert">{error}</p>}
     <div className="editor-fields">
       <fieldset disabled={busy || uncertain} aria-label="Expense details">
-        <label>Expense type<select name="type" value={type} onChange={e => setType(e.target.value)}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
+        <label>Expense type<select name="type" value={type} onChange={event => {
+          playHaptic('selection')
+          setType(event.target.value)
+        }}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
         <label>Date<input type="date" name="date" defaultValue={today} required/></label>
         <label>Total cost<input type="number" inputMode="decimal" min="0" step=".01" name="cost" required/></label>
         {type !== 'Tax' && <label>Odometer or hours<input type="number" inputMode="numeric" min="0" step="1" name="odometer" required/></label>}
@@ -121,9 +139,9 @@ export function ExpenseForm({ url, close, saved }: { url: string, close: () => v
           : <label>Description<input name="description" required/></label>}
       </fieldset>
       {(type === 'Fuel' || type === 'Tax') && <fieldset disabled={busy || uncertain} aria-label="Options">
-        {type === 'Fuel' ? <><label className="check"><input type="checkbox" role="switch" name="isFillToFull" defaultChecked/>Filled to full</label>
-          <label className="check"><input type="checkbox" role="switch" name="missedFuelUp"/>Missed fuel-up</label>
-        </> : <label className="check"><input type="checkbox" role="switch" name="isRecurring"/>Recurring tax</label>}
+        {type === 'Fuel' ? <><Switch label="Filled to full" name="isFillToFull" defaultChecked/>
+          <Switch label="Missed fuel-up" name="missedFuelUp"/>
+        </> : <Switch label="Recurring tax" name="isRecurring"/>}
       </fieldset>}
       <fieldset disabled={busy || uncertain}>
         <label>Notes<textarea name="notes" rows={2}/></label>

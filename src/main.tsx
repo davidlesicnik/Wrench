@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fetchVehicles, type Vehicle } from './vehicles'
-import { BrowserRouter, Link, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, useLocation, useNavigate } from 'react-router-dom'
 import { Expenses } from './Expenses'
 import { Home } from './Home'
 import { Statistics } from './Statistics'
 import { useExpenseHistory } from './expenseHistory'
 import { VehiclePanel } from './VehiclePanel'
 import { Icon } from './Icon'
+import { hapticsEnabled, playHaptic, playSelectionTick, setHapticsEnabled } from './haptics'
+import { Switch } from './Switch'
 import './theme.css'
 import './style.css'
 
@@ -36,11 +38,85 @@ function NavigationLabel({ label }: { label: keyof typeof navigationIcons }) {
 
 function BottomNavigation({ vehicleId, active, expensesSearch }: { vehicleId: number, active: string, expensesSearch: string }) {
   const vehiclePath = `/vehicles/${vehicleId}`
+  const tabs = [
+    { route: 'home', label: 'Home', href: vehiclePath + '/home' },
+    { route: 'expenses', label: 'Expenses', href: vehiclePath + '/expenses' + expensesSearch },
+    { route: 'stats', label: 'Stats', href: vehiclePath + '/stats' }
+  ] as const
+  const selected = tabs.findIndex(tab => tab.route === active)
+  const navigate = useNavigate()
+  const drag = useRef<{ id: number; startX: number; tabWidth: number; detent: number; lastFeedback: number } | null>(null)
+  const [pressing, setPressing] = useState(false)
+  const [dragOffset, setDragOffset] = useState<number | null>(null)
+
+  function offsetAt(clientX: number, gesture: NonNullable<typeof drag.current>) {
+    const offset = selected * 100 + (clientX - gesture.startX) / gesture.tabWidth * 100
+    return Math.min((tabs.length - 1) * 100, Math.max(0, offset))
+  }
+
+  function resetPress() {
+    drag.current = null
+    setDragOffset(null)
+    setPressing(false)
+  }
+
   return <nav className="bottom-nav" aria-label="Main navigation">
-    <div className="bottom-nav-items">
-      <Link to={vehiclePath + '/home'} aria-current={active === 'home' ? 'page' : undefined}><NavigationLabel label="Home"/></Link>
-      <Link to={vehiclePath + '/expenses' + expensesSearch} aria-current={active === 'expenses' ? 'page' : undefined}><NavigationLabel label="Expenses"/></Link>
-      <Link to={vehiclePath + '/stats'} aria-current={active === 'stats' ? 'page' : undefined}><NavigationLabel label="Stats"/></Link>
+    <div className="bottom-nav-items" data-pressing={pressing}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return
+        const tab = event.target.closest('a')
+        if (!tab) return
+        setPressing(true)
+        if (tab.getAttribute('aria-current') === 'page') {
+          drag.current = {
+            id: event.pointerId, startX: event.clientX, tabWidth: tab.getBoundingClientRect().width,
+            detent: selected, lastFeedback: selected
+          }
+        }
+      }}
+      onPointerMove={event => {
+        const gesture = drag.current
+        if (!gesture || gesture.id !== event.pointerId) return
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+          if (Math.abs(event.clientX - gesture.startX) < 6) return
+          // Capture the release on the tray so a drag cannot also activate a link.
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }
+        const offset = offsetAt(event.clientX, gesture)
+        const detent = Math.round(offset / 100)
+        if (gesture.detent !== detent) {
+          gesture.detent = detent
+          if (playSelectionTick()) gesture.lastFeedback = detent
+        }
+        setDragOffset(offset)
+      }}
+      onPointerUp={event => {
+        const gesture = drag.current
+        if (gesture?.id === event.pointerId && event.currentTarget.hasPointerCapture(event.pointerId)) {
+          const destination = Math.round(offsetAt(event.clientX, gesture) / 100)
+          if (destination !== selected) {
+            if (destination !== gesture.lastFeedback) playHaptic('selection')
+            navigate(tabs[destination].href)
+          }
+        }
+        if (event.isPrimary) resetPress()
+      }}
+      onPointerCancel={event => { if (event.isPrimary) resetPress() }}
+      onPointerLeave={event => {
+        if (event.isPrimary && !event.currentTarget.hasPointerCapture(event.pointerId)) resetPress()
+      }}
+      onLostPointerCapture={event => { if (event.target === event.currentTarget) resetPress() }}>
+      <span className="bottom-nav-lens" aria-hidden="true" style={{
+        transform: `translateX(${dragOffset ?? selected * 100}%)`,
+        transition: dragOffset === null ? undefined : 'none'
+      }}/>
+      {tabs.map(tab => <Link key={tab.route} to={tab.href} draggable={false}
+        onClick={event => {
+          if (active !== tab.route && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            playHaptic('selection')
+          }
+        }}
+        aria-current={active === tab.route ? 'page' : undefined}><NavigationLabel label={tab.label}/></Link>)}
       <button type="button" disabled><NavigationLabel label="Maintenance"/></button>
     </div>
   </nav>
@@ -61,16 +137,23 @@ function Garage({ vehicles, showSold, selectSold }: {
 }) {
   const sold = vehicles.filter(v => v.soldDate?.trim())
   const owned = vehicles.filter(v => !v.soldDate?.trim())
+  const chooseSegment = (sold: boolean) => {
+    if (sold !== showSold) playHaptic('selection')
+    selectSold(sold)
+  }
   return <main className="garage"><header><h1>My vehicles</h1></header>
     {vehicles.length === 0 ? <p>Add a vehicle in LubeLogger to get started</p> : <>
       {sold.length > 0 && <div className="garage-segments" role="group" aria-label="Vehicles">
-        <button aria-pressed={!showSold} onClick={() => selectSold(false)}>Owned <small>{owned.length}</small></button>
-        <button aria-pressed={showSold} onClick={() => selectSold(true)}>Sold <small>{sold.length}</small></button>
+        <button aria-pressed={!showSold} onClick={() => chooseSegment(false)}>Owned <small>{owned.length}</small></button>
+        <button aria-pressed={showSold} onClick={() => chooseSegment(true)}>Sold <small>{sold.length}</small></button>
       </div>}
       {!sold.length && <h2 className="section-title">Your garage <small>{owned.length} {owned.length === 1 ? 'vehicle' : 'vehicles'}</small></h2>}
       <ul className="garage-list">{(showSold && sold.length ? sold : owned).map(v => <Card key={v.id} vehicle={v}/>)}</ul>
       {!showSold && !owned.length && <p>No owned vehicles.</p>}
     </>}
+    {typeof navigator.vibrate === 'function' && <div className="garage-preferences">
+      <Switch label="Haptic feedback" defaultChecked={hapticsEnabled()} onChange={setHapticsEnabled}/>
+    </div>}
   </main>
 }
 

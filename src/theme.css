@@ -10,8 +10,11 @@
   --on-action: light-dark(#fff, #102033);
   --accent-surface: light-dark(#e8f1fc, #1b3046);
   --selection: light-dark(#e9eaf0, #38383e);
-  --navigation-surface: color-mix(in srgb, var(--paper) 84%, transparent);
-  --navigation-shadow: 0 3px 18px rgb(0 0 0 / 12%);
+  --glass-rim: light-dark(rgb(255 255 255 / 86%), rgb(255 255 255 / 21%));
+  --glass-sheen: linear-gradient(155deg, light-dark(rgb(255 255 255 / 40%), rgb(200 222 255 / 12%)), transparent 60%);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 18%), inset 0 -1px 0 rgb(0 0 0 / 12%);
+  --glass-shadow: 0 5px 18px light-dark(rgb(29 54 88 / 16%), rgb(0 0 0 / 45%));
+  --glass-blur: blur(13px) saturate(155%);
   --radius: 1.125rem;
   --panel-width: 49rem;
   --panel-gutter: clamp(1rem, 4vw, 2rem);
@@ -29,6 +32,14 @@
   scroll-padding-bottom: var(--bottom-nav-space);
 }
 
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:has(.bottom-nav) {
+    background-image:
+      radial-gradient(ellipse at 88% 4%, light-dark(#dce8f9, #121d31), transparent 58%),
+      radial-gradient(ellipse at 5% 98%, light-dark(#dfe9f7, #101e28), transparent 62%);
+  }
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root { --navigation-surface: var(--paper); }
+  :root:has(.bottom-nav) { background-image: none; }
 }
