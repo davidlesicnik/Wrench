@@ -26,12 +26,22 @@ class RequestError extends Error {
   }
 }
 
-export function workLabel(work: Work) {
-  if (work.phase === 'done') return 'Synced with LubeLogger'
-  if (work.phase === 'conflict' || work.phase === 'paused' || work.phase === 'review' || work.phase === 'service-paused') {
-    return 'Needs attention'
+export function workStatus(work: Work) {
+  switch (work.phase) {
+    case 'done':
+      return { kind: 'synced', label: 'Synced with LubeLogger' }
+    case 'conflict':
+    case 'paused':
+    case 'review':
+    case 'service-paused':
+      return { kind: 'review', label: 'Needs review' }
+    case 'applying':
+    case 'uploading':
+      return { kind: 'syncing', label: 'Syncing' }
+    case 'queued':
+      return { kind: 'saved', label: 'Saved on this device',
+        detail: work.service && !work.serviceId ? 'Waiting for service upload' : 'Reminder change pending' }
   }
-  return work.service && !work.serviceId ? 'Waiting for service upload' : 'Reminder change pending'
 }
 
 export function useMaintenance(scope: string, vehicle: number, refreshExpenses: () => void) {

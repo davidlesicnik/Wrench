@@ -272,30 +272,89 @@ input, select, textarea {
 .home-content h2, .home-content p { margin: 0; }
 .home-content h2 { font-size: var(--section-title-size); font-weight: 650; line-height: 1.25; }
 .home-content strong { font-variant-numeric: tabular-nums; }
-.home-mileage { display: flex; gap: .8rem; align-items: center; padding: 1rem; border-radius: var(--radius); background: var(--paper); }
-.home-gauge { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .8rem; color: var(--action); background: var(--accent-surface); flex: none; }
-.home-gauge svg { width: 1.6rem; height: 1.6rem; }
-.home-mileage h2, .home-mileage time, .home-note, .home-pair span { color: var(--muted); font-size: .875rem; }
-.home-mileage h2 { font-weight: 550; }
-.home-mileage p { margin-block: .2rem; color: var(--muted); }
-.home-mileage strong { font-size: clamp(1.9rem, 7vw, 2.5rem); letter-spacing: -.045em; color: var(--ink); }
-.home-content .panel-card p { margin-top: .55rem; }
-.home-content .panel-card .home-reminder { font-weight: 550; margin-top: .8rem; }
-.home-icon-title { display: flex; align-items: center; gap: .55rem; }
-.home-icon-title svg { color: var(--action); }
-.home-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
-.home-pair > div { min-width: 0; display: grid; gap: .25rem; align-content: start; overflow-wrap: anywhere; }
-.home-fuel-values { margin-top: .9rem; }
-.home-fuel-values strong, .home-spending-total { font-size: 2rem; letter-spacing: -.045em; }
-.home-fuel-values > div:first-child strong, .home-spending-total { color: var(--action); }
-.home-spending h2 a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; color: var(--ink); text-decoration: none; }
+.home-vehicle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding-block: .2rem .15rem;
+}
+.home-vehicle h1 { font-size: clamp(1.7rem, 8vw, 2.5rem); }
+.home-vehicle-photo {
+  width: clamp(4.5rem, 26vw, 8.5rem);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: .8rem;
+  background: var(--paper);
+}
+.home-mileage { display: flex; align-items: center; gap: .55rem; margin-top: .55rem; }
+.home-mileage > svg { color: var(--action); }
+.home-mileage p { margin: 0; }
+.home-mileage strong { color: var(--ink); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.home-mileage span, .home-note { color: var(--muted); font-size: .875rem; }
+.home-reading-placeholder {
+  display: block;
+  width: 7rem;
+  height: .85rem;
+  border-radius: .25rem;
+  background: var(--selection);
+}
+
+.home-maintenance {
+  min-width: 0;
+  border-radius: var(--radius);
+  background: var(--accent-surface);
+  border: 1px solid color-mix(in srgb, var(--action) 22%, transparent);
+}
+.home-maintenance[data-overdue=true] {
+  background: light-dark(#fce9e7, #452122);
+  border-color: light-dark(#eac6c2, #753932);
+}
+.home-maintenance-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .6rem;
+  padding: .8rem var(--card-padding);
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: inherit;
+  overflow-wrap: anywhere;
+}
+.home-maintenance-link:is(:hover, :focus-visible) .home-reminder { text-decoration: underline; }
+.home-maintenance-link svg { color: var(--action); }
+.home-maintenance-link h2 { font-size: .875rem; }
+.home-maintenance-link p { margin-top: .2rem; }
+.home-reminder { font-size: 1.15rem; font-weight: 700; }
+.home-overdue { color: light-dark(#a02620, #ffa49c); font-size: .875rem; font-weight: 650; }
+.home-maintenance > .home-maintenance-status {
+  display: block;
+  margin: 0;
+  padding: .4rem var(--card-padding);
+  font-size: .875rem;
+  border-top: 1px solid var(--line);
+}
+.home-maintenance .loading-rows { background: transparent; }
+.home-maintenance-status button { padding-inline: .4rem; }
+
+.home-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.home-metrics > section { padding: .85rem clamp(.65rem, 3vw, 1rem); overflow-wrap: anywhere; }
+.home-metrics h2 { font-size: .95rem; }
+.home-metrics dl, .home-metrics dd { margin: 0; }
+.home-metrics dt, .home-metrics dd span { color: var(--muted); font-size: .8125rem; }
+.home-fuel .home-fuel-values { display: grid; gap: .6rem; margin-top: .55rem; }
+.home-fuel-values strong, .home-spending-total { font-size: clamp(1.35rem, 6vw, 1.8rem); letter-spacing: -.025em; color: var(--action); }
+.home-metrics .home-note { margin-top: .25rem; }
+.home-spending h2 a { display: flex; justify-content: space-between; align-items: center; gap: .25rem; color: inherit; text-decoration: none; }
 .home-spending h2 a:hover { color: var(--action); }
-.home-spending-total { display: block; margin-top: 1rem; font-size: clamp(1.9rem, 8vw, 2.65rem); overflow-wrap: anywhere; }
-.home-spending .home-note { margin-top: .2rem; }
-.home-breakdown { margin-top: .9rem; }
-.home-breakdown > div { border-radius: .8rem; padding: .7rem .8rem; background: var(--canvas); }
-.home-comparison { margin-top: .8rem; padding-top: .85rem; border-top: 1px solid var(--line); }
-.home-comparison > div:last-child { text-align: end; }
+.home-spending h2 svg { width: .9rem; }
+.home-spending-total { display: block; margin-top: .45rem; }
+.home-metrics .home-breakdown { display: grid; gap: .18rem; margin-top: .45rem; }
+.home-breakdown > div { display: flex; gap: .2rem .5rem; flex-wrap: wrap; justify-content: space-between; }
+.home-breakdown dd { font-size: .8125rem; font-weight: 650; }
+.home-comparison { margin-top: .55rem; padding-top: .35rem; border-top: 1px solid var(--line); font-size: .8125rem; }
+.home-comparison .home-note { font-size: .75rem; }
+.home-comparison p + p { margin-top: .1rem; }
 
 .home-activity header { padding-block: .2rem .45rem; }
 .home-activity header a { display: inline-flex; align-items: center; min-height: 44px; color: var(--action); font-weight: 600; text-decoration: none; }
@@ -317,8 +376,35 @@ input, select, textarea {
 .expense-activity li button > svg { width: 1rem; color: var(--muted); }
 
 .panel-save-status { color: var(--action); }
-.home-loading, .home-error { font-size: .875rem; }
-.home-error button, .home-content .panel-card button { padding-inline: .45rem; }
+.home-error { font-size: .875rem; }
+.home-error button { padding-inline: .45rem; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.loading-rows { padding: 0 .8rem; border-radius: var(--radius); background: var(--paper); }
+.garage > .loading-rows { margin-top: 1rem; }
+.loading-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 2.6rem;
+  gap: .55rem;
+  align-items: center;
+  min-height: 3.75rem;
+}
+.loading-row + .loading-row { border-top: 1px solid var(--line); }
+.loading-row span { display: block; border-radius: .35rem; background: var(--selection); }
+.loading-icon { width: 2.35rem; height: 2.35rem; }
+.loading-copy { display: grid; gap: .35rem; }
+.loading-copy span { width: 55%; height: .7rem; }
+.loading-copy span + span { width: 36%; height: .55rem; }
+.loading-end { height: .7rem; }
+
 
 .panel-dialog {
   position: fixed;
@@ -335,10 +421,47 @@ input, select, textarea {
   background: var(--paper);
   padding: 1rem;
 }
-.panel-dialog::backdrop { background: rgb(0 0 0 / 42%); }
+.panel-dialog[open] {
+  translate: 0 var(--sheet-offset, 0px);
+  transition: translate 200ms cubic-bezier(.22, 1.15, .4, 1);
+}
+.panel-dialog[data-dragging] { transition: none; }
+.panel-dialog[data-closing] {
+  translate: 0 calc(100% + env(safe-area-inset-bottom) + 1rem);
+  opacity: 0;
+  pointer-events: none;
+  transition: translate 200ms ease-in, opacity 200ms ease-in;
+}
+.panel-dialog::backdrop { background: rgb(0 0 0 / 42%); transition: opacity 200ms ease; }
+.panel-dialog[data-closing]::backdrop { opacity: 0; }
+@starting-style {
+  .panel-dialog[open] { translate: 0 min(7rem, 35dvh); }
+  .panel-dialog[open]::backdrop { opacity: 0; }
+}
+@media (min-width: 700px) {
+  @starting-style {
+    .panel-dialog[open] { translate: 0 1.25rem; }
+  }
+  .panel-dialog[data-closing] { translate: 0 calc(var(--sheet-offset, 0px) + 1.25rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-dialog[open], .panel-dialog::backdrop { transition: none; }
+}
 :root:has(.panel-dialog[open]) { overflow: hidden; }
-.sheet-swipe-area { touch-action: pinch-zoom; }
-.expense-detail header { flex-wrap: nowrap; }
+.sheet-swipe-area { position: relative; touch-action: pinch-zoom; }
+.sheet-swipe-area::before {
+  content: '';
+  position: absolute;
+  inset-block-start: .35rem;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  width: 2rem;
+  height: .25rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--muted) 55%, var(--paper));
+}
+.expense-detail { padding-top: .25rem; }
+.expense-detail header { flex-wrap: nowrap; padding-block-start: 1rem; }
 .expense-detail h2 { margin: 0; overflow-wrap: anywhere; }
 .expense-detail p { margin-block: .75rem; }
 .expense-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -371,7 +494,7 @@ input, select, textarea {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: .25rem;
-  padding: .5rem .625rem;
+  padding: 1rem .625rem .5rem;
 }
 .editor-bar h2 { margin: 0; font-size: 1rem; text-align: center; }
 .editor-bar button { justify-self: start; padding-inline: .5rem; overflow-wrap: anywhere; }
@@ -466,23 +589,24 @@ input, select, textarea {
   .expense-editor {
     inset-block: var(--sheet-viewport-top, 0px) calc(100% - var(--sheet-viewport-height, 100%) - var(--sheet-viewport-top, 0px));
   }
-  .home-content { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-content > :is(.home-loading, .home-error, .home-activity) { grid-column: 1 / -1; }
+  .home-metrics { gap: var(--section-gap); }
+  .home-fuel .home-fuel-values { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 23rem) {
   .editor-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); }
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :is(.bottom-nav, .toolbar-button, .panel-dialog, .panel-toolbar[data-compact=true]) {
+  :is(.bottom-nav, .toolbar-button, .panel-toolbar[data-compact=true]) {
     border-color: var(--glass-rim);
     background-image: var(--glass-sheen);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
   }
-  .bottom-nav, .toolbar-button, .panel-dialog {
+  .bottom-nav, .toolbar-button {
     background-color: color-mix(in srgb, var(--paper) 52%, transparent);
     box-shadow: var(--glass-edge), var(--glass-shadow);
   }
+  .bottom-nav { background-color: color-mix(in srgb, var(--paper) 94%, transparent); }
   .bottom-nav-lens::before {
     border-color: var(--glass-rim);
     background: var(--glass-sheen) color-mix(in srgb, var(--action) 12%, transparent);
@@ -501,25 +625,16 @@ input, select, textarea {
     backdrop-filter: none;
   }
   .toolbar-button:is(:hover, :active) { background-color: var(--selection); }
-  .panel-dialog {
-    --glass-blur: blur(22px) saturate(140%);
-    background-color: color-mix(in srgb, var(--paper) 76%, transparent);
-  }
-  .panel-dialog::backdrop {
-    background: rgb(0 0 0 / 28%);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-  }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :is(.bottom-nav, .toolbar-button, .panel-dialog, .panel-toolbar[data-compact=true]) {
+  :is(.bottom-nav, .toolbar-button, .panel-toolbar[data-compact=true]) {
     border-color: var(--line);
     background-image: none;
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .bottom-nav, .toolbar-button, .panel-dialog { background-color: var(--paper); }
+  .bottom-nav, .toolbar-button { background-color: var(--paper); }
   .bottom-nav-lens::before, .bottom-nav-items[data-pressing=true] .bottom-nav-lens::before {
     border-color: var(--line);
     background: var(--selection);
@@ -527,12 +642,6 @@ input, select, textarea {
   }
   .toolbar-button:is(:hover, :active) { background-color: var(--selection); }
   .panel-toolbar[data-compact=true] { background: var(--canvas); }
-  .expense-editor { background-color: var(--canvas); }
-  .panel-dialog::backdrop {
-    background: rgb(0 0 0 / 42%);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 :root:has(div:not([hidden]) > .stats-content) { overscroll-behavior-y: none; }

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { formatExpenseAmount, numberValue, type LoadedExpense } from './expenseHistory'
 import { Icon } from './Icon'
 import { playHaptic } from './haptics'
-import { useSheetSwipe } from './useSheetSwipe'
+import { usePanelSheet } from './usePanelSheet'
 
 const expenseIcons = { Fuel: 'fuel', Service: 'tool', Repair: 'repair', Upgrade: 'upgrade', Tax: 'receipt' } as const
 
@@ -16,10 +16,9 @@ function expenseDate(row: LoadedExpense, formatter: Intl.DateTimeFormat) {
 }
 
 function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string, close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const swipe = useSheetSwipe(() => {
+  const { dialog, swipe, dismiss } = usePanelSheet(() => {
     playHaptic('impact')
-    dialog.current?.close()
+    dismiss(close)
   })
   const odometer = numberValue(row.odometer)
   useEffect(() => {
@@ -27,9 +26,12 @@ function ExpenseDetail({ row, unit, close }: { row: LoadedExpense, unit: string,
     sheet.showModal()
     return () => sheet.close()
   }, [])
-  return <dialog className="panel-dialog expense-detail" ref={dialog} aria-labelledby="expense-detail-title" onClose={close}>
+  return <dialog className="panel-dialog expense-detail" ref={dialog} aria-labelledby="expense-detail-title" onCancel={event => {
+    event.preventDefault()
+    dismiss(close)
+  }}>
     <header className="sheet-swipe-area" {...swipe}><h2 id="expense-detail-title">{row.description || row.type}</h2>
-      <form method="dialog"><button type="submit" className="secondary">Close</button></form>
+      <button type="button" className="secondary" onClick={() => dismiss(close)}>Close</button>
     </header>
     <p>{row.type} · {expenseDate(row, longDate)}</p>
     <p><strong>{formatExpenseAmount(row.cents)}</strong>{odometer !== null && <> · {reading.format(odometer)} {unit}</>}</p>

@@ -51,7 +51,7 @@ test('shows fixed navigation only after selecting a vehicle', async ({ page }) =
   const home = navigation.getByRole('link', { name: 'Home' })
   const expenses = navigation.getByRole('link', { name: 'Expenses' })
   await expect(home).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Example Volt', exact: true })).toBeVisible()
   await expect(expenses).toHaveAttribute('href', '/vehicles/2/expenses')
   await expect(navigation.locator('svg[aria-hidden="true"]')).toHaveCount(4)
   const icon = await expenses.locator('svg').boundingBox()

@@ -1,3 +1,4 @@
+import { LoadingRows } from './LoadingRows'
 import { SegmentedControl } from './SegmentedControl'
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { formatExpenseAmount as money, todayDate, types, type useExpenseHistory } from './expenseHistory'
@@ -178,7 +179,8 @@ export function Statistics({ vehicle, expenses }: { vehicle: Vehicle, expenses: 
 
   return <div className="stats-content" {...swipe}>
     <SegmentedControl label="Time period" options={periods} value={period} select={setPeriod}/>
-    {loading && <p role="status" className="stats-note">{history ? 'Refreshing statistics…' : 'Loading statistics…'}</p>}
+    {loading && (history ? <p role="status" className="visually-hidden">Refreshing statistics…</p>
+      : <LoadingRows label="Loading statistics…" count={2}/>)}
     {error && <p role="alert" className="panel-card">Could not load statistics. <button className="secondary" onClick={refresh}>Retry</button></p>}
     {stats && !error && <>
       <Insight title="Total spending" value={money(stats.total)}

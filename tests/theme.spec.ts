@@ -55,7 +55,7 @@ test('drags the selection lens and snaps to Maintenance', async ({ page }) => {
   await expect.poll(async () => Math.abs((await lens.boundingBox())!.x - (await maintenance.boundingBox())!.x)).toBeLessThan(1)
 })
 
-test('lets scrolling content show through the glass and respects increased contrast', async ({ page }) => {
+test('keeps glass legible and gives the expense editor a solid surface', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 568 })
   await page.goto('/vehicles/7/expenses?through=2026-11-30')
   const toolbar = page.locator('.panel-toolbar')
@@ -72,15 +72,14 @@ test('lets scrolling content show through the glass and respects increased contr
     context.fillRect(0, 0, 1, 1)
     return context.getImageData(0, 0, 1, 1).data[3] / 255
   }
-  for (const surface of [nav, toolbar]) {
-    await expect(surface).toHaveCSS('backdrop-filter', /blur/)
-    expect(await surface.evaluate(alpha)).toBeLessThan(.75)
-  }
+  await expect(nav).toHaveCSS('backdrop-filter', /blur/)
+  await expect(toolbar).toHaveCSS('backdrop-filter', /blur/)
+  expect(await nav.evaluate(alpha)).toBeGreaterThanOrEqual(.9)
 
   await add.click()
   const sheet = page.getByRole('dialog', { name: 'Add expense' })
-  await expect(sheet).toHaveCSS('backdrop-filter', /blur/)
-  expect(await sheet.evaluate(alpha)).toBeLessThan(.85)
+  await expect(sheet).toHaveCSS('backdrop-filter', 'none')
+  expect(await sheet.evaluate(alpha)).toBe(1)
 
   await page.emulateMedia({ contrast: 'more' })
   await expect(sheet).toHaveCSS('backdrop-filter', 'none')
@@ -237,7 +236,8 @@ test('restores the expense scroll position after reopening a vehicle', async ({ 
     await route.continue()
   })
   await page.goBack()
-  await expect(page.getByText('Loading expenses…')).toBeVisible()
+  const loading = page.getByRole('status').filter({ hasText: 'Loading expenses…' })
+  await expect(loading.locator('.loading-row')).toHaveCount(3)
   releaseHistory()
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(scroll)
 })
@@ -265,8 +265,11 @@ test('swipe dismisses detail and asks before discarding edits', async ({ page })
   await page.goto('/vehicles/7/expenses')
   const row = page.getByRole('button', { name: /Tire rotation/ })
   const dialog = page.getByRole('dialog')
-  const swipe = async (x: number, y: number) => {
-    await dialog.locator('header h2').evaluate((heading, delta) => {
+  const swipe = (x: number, y: number) =>
+    dialog.locator('header h2').evaluate(async (heading, delta) => {
+      const sheet = heading.closest('dialog')!
+      await Promise.all(sheet.getAnimations().map(animation => animation.finished.catch(() => {})))
+      const restingTop = sheet.getBoundingClientRect().top
       const fire = (type: string, clientX: number, clientY: number) => {
         const event = new Event(type, { bubbles: true })
         const touch = { identifier: 1, clientX, clientY }
@@ -277,19 +280,25 @@ test('swipe dismisses detail and asks before discarding edits', async ({ page })
         heading.dispatchEvent(event)
       }
       fire('touchstart', 100, 100)
+      fire('touchmove', 100 + delta.x, 100 + delta.y)
+      const dragged = sheet.getBoundingClientRect().top - restingTop
       fire('touchend', 100 + delta.x, 100 + delta.y)
+      return { dragged, restingTop, displayedOnRelease: sheet.open && sheet.isConnected }
     }, { x, y })
-  }
 
   await row.click()
-  await swipe(95, 20)
-  await expect(dialog).toBeVisible()
-  await swipe(5, 100)
+  expect((await swipe(95, 20)).dragged).toBe(0)
+  const shortDrag = await swipe(2, 36)
+  expect(shortDrag.dragged).toBeCloseTo(36)
+  await expect.poll(async () => (await dialog.boundingBox())!.y).toBeCloseTo(shortDrag.restingTop)
+  expect((await swipe(5, 100)).displayedOnRelease).toBe(true)
   await expect(dialog).toHaveCount(0)
   await expect(row).toBeFocused()
 
   const add = page.getByRole('button', { name: 'Add expense' })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await add.click()
+  await expect(dialog).toHaveCSS('transition-duration', '0s')
   await swipe(5, 100)
   await expect(dialog).toHaveCount(0)
   await add.click()
