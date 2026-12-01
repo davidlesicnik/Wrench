@@ -27,7 +27,7 @@ test('opens saved maintenance when Wrench can no longer reach LubeLogger', async
 test.describe('installed app shell', () => {
   test.use({ serviceWorkers: 'allow' })
 
-test('reopens offline and reconciles a committed service whose response was lost', async ({ page, context, request }, testInfo) => {
+test('queues offline and reconciles a committed service whose response was lost', async ({ page, context, request }, testInfo) => {
   const vehicle = testInfo.project.name === 'chromium' ? 8 : 9
   const path = `/api/vehicles/${vehicle}`
   const description = 'Maintenance recovery ' + testInfo.project.name
@@ -51,7 +51,6 @@ test('reopens offline and reconciles a committed service whose response was lost
   await page.evaluate(async () => { await navigator.serviceWorker.ready })
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
   await context.setOffline(true)
-  await page.reload()
   await page.getByRole('button', { name: new RegExp(description) }).click()
   await page.getByRole('button', { name: 'Record service' }).click()
   const service = page.getByRole('dialog', { name: 'Record service' })
@@ -63,8 +62,7 @@ test('reopens offline and reconciles a committed service whose response was lost
   await service.getByLabel(/Distance after this service/).fill('500')
   await service.getByRole('button', { name: 'Save on this device' }).click()
   await expect(page.getByText('Waiting for service upload')).toBeVisible()
-  await page.reload()
-  await expect(page.getByText('Waiting for service upload')).toBeVisible()
+
 
   await context.setOffline(false)
   const review = page.getByRole('button', { name: 'Review service upload' })
@@ -80,12 +78,13 @@ test('reopens offline and reconciles a committed service whose response was lost
   })
   const expenses = await (await request.get(path + '/expenses')).json()
   expect(expenses.rows.filter((row: { description?: string }) => row.description === description)).toHaveLength(1)
-  await page.getByRole('link', { name: 'Expenses', exact: true }).click()
   await context.setOffline(true)
-  await page.reload()
+  await page.getByRole('link', { name: 'Expenses', exact: true }).click()
   await page.getByLabel('Category').selectOption('Service')
-  await expect(page.getByRole('alert')).toContainText('Could not load Service expenses')
   await expect(page.getByRole('button', { name: new RegExp(description) })).toBeVisible()
+  const freshPage = await context.newPage()
+  await freshPage.goto(path.replace('/api', '') + '/maintenance').catch(() => {})
+  await expect(freshPage.getByRole('heading', { name: 'Maintenance', exact: true })).toHaveCount(0)
 })
 })
 
@@ -93,7 +92,7 @@ test('keeps remote notes and lets the user resolve overlapping reminder edits', 
   const vehicle = testInfo.project.name === 'chromium' ? 4 : 5
   const path = `/api/vehicles/${vehicle}/reminders`
   const garage = await request.get('/api/vehicles')
-  const headers = { 'X-Wrench-Garage': garage.headers()['x-wrench-garage'] }
+  const headers = { Origin: new URL(garage.url()).origin, 'X-Wrench-Garage': garage.headers()['x-wrench-garage'] }
   const original = { description: 'Conflict fixture', metric: 'Date', dueDate: '2027-01-21',
     dueOdometer: null, notes: '', tags: 'inspection' }
   const created = await request.post(path, { headers, data: { target: original } })

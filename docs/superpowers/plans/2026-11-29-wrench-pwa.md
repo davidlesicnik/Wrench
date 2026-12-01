@@ -10,6 +10,8 @@ Build an installable Wrench for Android and iPhone in the new `wrench` repositor
 
 **Docker deployment decision · 2026-11-29.** Each Wrench deployment now serves one garage configured in the Docker Compose service environment. Opening the app loads that garage directly. The container holds the upstream API key. Offline storage and sync still need isolation when the deployment’s configured identity changes.
 
+For current deployment instructions, see [Authelia SSO](../../../README.md#authelia-sso). The offline reopening items below describe the original plan.
+
 ## What 1:1 covers
 
 | Area | Behavior to reproduce |

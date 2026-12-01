@@ -247,7 +247,10 @@ function App() {
     fetchVehicles(controller.signal).then(rows => {
       if (!controller.signal.aborted) setGarage(rows)
     }).catch(cause => {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load the garage.')
+      if (!controller.signal.aborted) {
+        setGarage(null)
+        setError(cause instanceof Error ? cause.message : 'Could not load the garage.')
+      }
     })
     const reconnect = () => setAttempt(value => value + 1)
     window.addEventListener('online', reconnect)

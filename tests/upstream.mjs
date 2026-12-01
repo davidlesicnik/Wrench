@@ -28,6 +28,16 @@ const reminders = [
   { id: 2, vehicleId: 7, description: 'Oil change', userMetric: 'Odometer', urgency: 'Urgent', dueOdometer: 2500, dueDistance: 600 }
 ]
 createServer(async (req, res) => {
+  if (req.url === '/api/authz/auth-request') {
+    if (req.headers.cookie === 'session=unavailable') return res.writeHead(502).end()
+    if (req.headers.cookie === 'session=member') {
+      return res.writeHead(200, { 'Remote-User': 'fixture', 'Remote-Groups': 'users,admins' }).end()
+    }
+    if (req.headers.cookie === 'session=outsider') {
+      return res.writeHead(200, { 'Remote-User': 'guest', 'Remote-Groups': 'users' }).end()
+    }
+    return res.writeHead(401).end()
+  }
   if (req.url === '/') return res.end('ready')
   if (req.headers['x-api-key'] !== 'test-key') return res.writeHead(401).end()
   const url = new URL(req.url, 'http://localhost')
