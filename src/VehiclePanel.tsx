@@ -6,11 +6,12 @@ import { playHaptic } from './haptics'
 import { expenseUrl } from './expenseHistory'
 import type { Vehicle } from './vehicles'
 
-export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, children }: {
+export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, headerContent, children }: {
   title: string
   vehicle: Vehicle
   refreshExpenses: () => void
   addReminder?: () => void
+  headerContent?: ReactNode
   children: ReactNode
 }) {
   const { key } = useLocation()
@@ -21,11 +22,13 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, chi
   const [compact, setCompact] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
   const toolbar = useRef<HTMLElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const heading = useRef<HTMLDivElement>(null)
 
+  const customHeader = headerContent !== undefined
   useLayoutEffect(() => {
+    const titleElement = heading.current!.querySelector('h1')!
     const updateTitle = () => setCompact(
-      heading.current!.getBoundingClientRect().bottom <= toolbar.current!.getBoundingClientRect().bottom
+      titleElement.getBoundingClientRect().bottom <= toolbar.current!.getBoundingClientRect().bottom
     )
     updateTitle()
     window.addEventListener('scroll', updateTitle, { passive: true })
@@ -34,7 +37,7 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, chi
       window.removeEventListener('scroll', updateTitle)
       window.removeEventListener('resize', updateTitle)
     }
-  }, [title])
+  }, [title, customHeader])
 
   useLayoutEffect(() => {
     setEditor(null)
@@ -69,13 +72,17 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, chi
       <Link to="/" className="toolbar-button" aria-label="My vehicles"><Icon name="back"/></Link>
       <span className="toolbar-title" aria-hidden="true">{title}</span>
       <button className="toolbar-button toolbar-add" aria-label={addReminder ? "Add reminder" : "Add expense"} ref={addButton}
-        onClick={addReminder ?? openEditor}>
+        onClick={event => {
+          if (addReminder) {
+            event.currentTarget.focus({ preventScroll: true })
+            addReminder()
+          } else openEditor()
+        }}>
         <Icon name="plus"/>
       </button>
     </header>
-    <div className="panel-heading">
-      <h1 ref={heading}>{title}</h1>
-      <p>{vehicle.year} {vehicle.make} {vehicle.model}</p>
+    <div className="panel-heading" ref={heading}>
+      {headerContent ?? <><h1>{title}</h1><p>{vehicle.year} {vehicle.make} {vehicle.model}</p></>}
     </div>
     {saved && <p className="panel-save-status" role="status">Expense saved.</p>}
     {children}

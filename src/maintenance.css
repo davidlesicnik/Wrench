@@ -1,6 +1,6 @@
 .maintenance-content, .maintenance-group { display: grid; gap: .75rem; min-width: 0; }
 .maintenance-content :is(h2, h3, p), .maintenance-sheet :is(h2, h3, p) { margin: 0; }
-.maintenance-line, .home-maintenance-link, .maintenance-sheet-header {
+.maintenance-line, .maintenance-sheet-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -8,7 +8,21 @@
 }
 .maintenance-line h2 { font-size: 1.125rem; }
 .maintenance-group > h3 { font-size: .875rem; color: var(--muted); padding-inline: .5rem; }
-.maintenance-tools { justify-content: end; }
+.maintenance-tools { flex-wrap: wrap; row-gap: .2rem; }
+.maintenance-tools > .maintenance-actions { justify-content: flex-end; margin-inline-start: auto; }
+.maintenance-refresh-status { flex: 1 1 8rem; align-content: center; min-block-size: 2lh; }
+.maintenance-work-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; }
+.maintenance-work-status {
+  padding: .25rem .5rem;
+  border-radius: .625rem;
+  background: var(--selection);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.maintenance-work-status[data-status="synced"] { color: light-dark(#19612e, #a2d6a9); background: light-dark(#e4f1e7, #263e31); }
+.maintenance-work-status[data-status="review"] { color: light-dark(#a02620, #ffa49c); background: light-dark(#fce9e7, #452122); }
+.maintenance-work-status[data-status="syncing"] { background: var(--accent-surface); color: var(--action); }
 .maintenance-rows, .maintenance-tags { margin: 0; padding: 0; list-style: none; }
 .maintenance-rows { overflow: hidden; }
 .maintenance-rows li + li { border-top: 1px solid var(--line); }
@@ -64,7 +78,7 @@
 .maintenance-work > article + article { border-top: 1px solid var(--line); margin-top: .75rem; padding-top: .75rem; }
 .maintenance-work p, .maintenance-empty h3 { margin-block: .25rem .5rem; }
 .maintenance-sheet { padding: 0; }
-.maintenance-sheet-header { padding: .75rem 1rem; }
+.maintenance-sheet-header { padding: 1rem 1rem .75rem; }
 .maintenance-sheet-header h2 { font-size: 1.125rem; overflow-wrap: anywhere; }
 .maintenance-sheet-body {
   display: grid;

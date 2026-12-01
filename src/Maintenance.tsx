@@ -1,11 +1,12 @@
 import { SegmentedControl } from './SegmentedControl'
-import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
+import { LoadingRows } from './LoadingRows'
 import { todayDate } from './expenseHistory'
 import { odometerUnit, type Vehicle } from './vehicles'
 import { monthAt, urgencyLabels, type Reminder, type ReminderValues } from './reminders'
-import { workLabel, type MaintenanceData, type ServiceMatch, type Work } from './maintenanceData'
+import { workStatus, type MaintenanceData, type ServiceMatch, type Work } from './maintenanceData'
 import { MaintenanceSheet, RecordService, ReminderEditor } from './MaintenanceForms'
 import { playHaptic } from './haptics'
 import { useSheetSwipe } from './useSheetSwipe'
@@ -77,27 +78,27 @@ function Review({ work, data, close }: { work: Work, data: MaintenanceData, clos
       .catch(cause => { if (active) setError(cause.message) })
     return () => { active = false }
   }, [work]) // Read once for this review.
-  async function resolve(id?: number) {
+  async function resolve(finish: () => void, id?: number) {
     if (busy) return
     setBusy(true)
-    try { await data.resolve(work, id); close() }
+    try { await data.resolve(work, id); finish() }
     catch (cause) { setError(String(cause)); setBusy(false) }
   }
   return <MaintenanceSheet title={confirm ? 'Retry service creation?' : 'Review service upload'} close={close}>
-    <div className="maintenance-sheet-body">
+    {finish => <div className="maintenance-sheet-body">
       {error && <p role="alert">{error}</p>}
       {confirm ? <>
         <p>Retry only after checking LubeLogger. A retry can create a duplicate if the original upload succeeded.</p>
-        <button disabled={busy} onClick={() => void resolve()}>Retry service upload</button>
+        <button disabled={busy} onClick={() => void resolve(finish)}>Retry service upload</button>
         <button className="secondary" onClick={() => setConfirm(false)}>Back</button>
       </> : <>
         <p>Select the matching record if the service already exists.</p>
-        {results ? results.length ? results.map(row => <button key={row.id} disabled={busy} onClick={() => void resolve(Number(row.id))}>
+        {results ? results.length ? results.map(row => <button key={row.id} disabled={busy} onClick={() => void resolve(finish, Number(row.id))}>
           Use #{row.id} · {row.date} · {row.odometer} · {row.cost}</button>) : <p>No matching server records found.</p> : !error && <p role="status">Checking LubeLogger…</p>}
         <a href="/api/manage-lubelogger" target="_blank" rel="noopener noreferrer">Manage in LubeLogger</a>
         <button className="secondary" onClick={() => setConfirm(true)}>Retry after review…</button>
       </>}
-    </div>
+    </div>}
   </MaintenanceSheet>
 }
 
@@ -114,12 +115,22 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
   const [message, setMessage] = useState('')
   const [actionError, setActionError] = useState('')
   const [working, setWorking] = useState(false)
-  const { key } = useLocation()
+  const { key, pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const activeKey = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    activeKey.current = active ? key : null
+    return () => { activeKey.current = null }
+  }, [active, key])
   useEffect(() => { setSheet(null); setActionError('') }, [key])
-  const activeSheet: Sheet | null = add ? { mode: 'add' } : sheet
   const content = useRef<HTMLDivElement>(null)
-  const pull = useSheetSwipe(() => { if (window.scrollY <= 0) void data.refresh() }, () => window.scrollY <= 0)
+  const pull = useSheetSwipe(() => { if (window.scrollY <= 0 && !data.loading) void data.refresh() }, () => window.scrollY <= 0)
   const rows = data.snapshot?.rows ?? []
+  const params = new URLSearchParams(search)
+  const reminderId = params.get('reminder')
+  const linkedReminder = active && rows.find(row => String(row.id) === reminderId)
+  const activeSheet: Sheet | null = add ? { mode: 'add' } : sheet ??
+    (linkedReminder ? { mode: 'detail', reminder: linkedReminder } : null)
   const overdue = rows.filter(row => row.urgency === 3)
   const scheduled = rows.filter(row => row.dueDate).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
   const visible = overdueOnly ? overdue : view === 'Calendar' ? scheduled.filter(row =>
@@ -131,7 +142,17 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
   const next = scheduled.find(row => row.dueDate! >= monthAt(month, 1))
   const heading = overdueOnly ? 'Overdue reminders' : view === 'Agenda' ? 'Your maintenance plan' : view === 'Mileage' ? 'Mileage reminders' :
     selected ? dateFormat.format(new Date(selected)) : monthFormat.format(new Date(month))
-  function close() { setSheet(null); if (add) closeAdd(); setActionError('') }
+  function close() {
+    if (activeKey.current !== key) return
+    setSheet(null)
+    if (add) closeAdd()
+    setActionError('')
+    if (reminderId) {
+      params.delete('reminder')
+      navigate({ pathname, search: params.toString() }, { replace: true, preventScrollReset: true })
+      requestAnimationFrame(() => content.current?.focus({ preventScroll: true }))
+    }
+  }
   function changeView(next: View) {
     setView(next); setSelected(''); setOverdue(false)
   }
@@ -149,7 +170,6 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
     if (target.dueDate) { setMonth(monthAt(target.dueDate, 0)); setSelected(target.dueDate) }
     setMessage('Reminder added')
     close()
-    void data.refresh()
     requestAnimationFrame(() => content.current?.focus())
   }
   const addDate = view === 'Calendar' ? selected || (month === monthAt(today, 0) ? today : month) : today
@@ -157,30 +177,43 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
   return <div className="maintenance-content" {...pull}>
     <SegmentedControl label="Maintenance view" options={labels} value={view} select={changeView}/>
     <div className="maintenance-line maintenance-tools">
-      {view === 'Calendar' && <button className="secondary" onClick={() => {
-        setMonth(monthAt(today, 0)); setSelected(today); setOverdue(false)
-      }}>Today</button>}
-      <button className="secondary" disabled={data.loading} onClick={() => void data.refresh()}>Refresh reminders</button>
+      <p className="maintenance-refresh-status home-note" role="status">{data.snapshot && (data.loading ? 'Refreshing reminders…' :
+        `Updated ${new Date(data.snapshot.fetchedAt).toLocaleString(undefined,
+          { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`)}</p>
+      <div className="maintenance-actions">
+        {view === 'Calendar' && <button className="secondary" onClick={() => {
+          setMonth(monthAt(today, 0)); setSelected(today); setOverdue(false)
+        }}>Today</button>}
+        <button className="secondary" disabled={data.loading} onClick={() => void data.refresh()}>Refresh reminders</button>
+      </div>
     </div>
     {message && <p role="status">{message}</p>}
     {actionError && <p role="alert">{actionError}</p>}
     {data.work.length > 0 && <section className="panel-card maintenance-work" aria-label="Maintenance activity">
-      {data.work.map(item => <article key={item.id}>
-        <strong>{item.reminder.description}</strong>
-        <p>{item.phase !== 'done' && 'Saved on this device · '}{workLabel(item)}</p>
-        {item.error && item.phase !== 'conflict' && <p>{item.error}</p>}
-        {item.phase === 'conflict' && <p>{item.removed ? 'This reminder was removed in LubeLogger.' : 'The same reminder fields changed in LubeLogger.'}</p>}
-        <div className="maintenance-actions">
-          {['review', 'service-paused'].includes(item.phase) && <button className="secondary"
-            onClick={() => setSheet({ mode: 'review', work: item })}>Review service upload</button>}
-          {item.change && ['queued', 'conflict', 'paused'].includes(item.phase) && <button className="secondary"
-            onClick={() => void action(() => data.cancel(item))}>{item.phase === 'conflict' ? 'Use server version' : 'Cancel reminder change'}</button>}
-          {((item.phase === 'conflict' && !item.removed) || item.phase === 'paused') && <button className="secondary"
-            onClick={() => void action(() => data.resolve(item))}>{item.phase === 'conflict' ? 'Apply my change' : 'Retry'}</button>}
-        </div>
-      </article>)}
+      {data.work.map(item => {
+        const status = workStatus(item)
+        return <article key={item.id}>
+          <div className="maintenance-work-heading">
+            <strong>{item.reminder.description}</strong>
+            <span className="maintenance-work-status" data-status={status.kind} role="status">{status.label}</span>
+          </div>
+          {status.detail && <p className="home-note">{status.detail}</p>}
+          {item.error && item.phase !== 'conflict' && <p>{item.error}</p>}
+          {item.phase === 'conflict' && <p>{item.removed ? 'This reminder was removed in LubeLogger.' : 'The same reminder fields changed in LubeLogger.'}</p>}
+          <div className="maintenance-actions">
+            {['review', 'service-paused'].includes(item.phase) && <button className="secondary" onClick={event => {
+              event.currentTarget.focus({ preventScroll: true })
+              setSheet({ mode: 'review', work: item })
+            }}>Review service upload</button>}
+            {item.change && ['queued', 'conflict', 'paused'].includes(item.phase) && <button className="secondary"
+              onClick={() => void action(() => data.cancel(item))}>{item.phase === 'conflict' ? 'Use server version' : 'Cancel reminder change'}</button>}
+            {((item.phase === 'conflict' && !item.removed) || item.phase === 'paused') && <button className="secondary"
+              onClick={() => void action(() => data.resolve(item))}>{item.phase === 'conflict' ? 'Apply my change' : 'Retry'}</button>}
+          </div>
+        </article>
+      })}
     </section>}
-    {data.loading && !data.snapshot && <p role="status">Loading maintenance…</p>}
+    {data.loading && !data.snapshot && <LoadingRows label="Loading maintenance…" count={2}/>}
     {data.error && <div className="panel-card" role="alert"><strong>{data.snapshot ? 'Showing saved reminders' : 'Could not load maintenance'}</strong>
       <p>{data.error}</p><button className="secondary" disabled={data.loading} onClick={() => void data.refresh()}>Try again</button></div>}
     {!overdueOnly && overdue.length > 0 && <button className="maintenance-overdue secondary"
@@ -196,25 +229,29 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
       `${visible.length} ${visible.length === 1 ? 'reminder' : 'reminders'}`}</p>}
     {data.snapshot && visible.length === 0 && <section className="panel-card maintenance-empty">
       <h3>{overdueOnly ? 'You’re all caught up' : 'Nothing scheduled'}</h3>
-      {!overdueOnly && <button className="secondary" onClick={() => setSheet({ mode: 'add' })}>Plan maintenance</button>}
+      {!overdueOnly && <button className="secondary" onClick={event => {
+        event.currentTarget.focus({ preventScroll: true })
+        setSheet({ mode: 'add' })
+      }}>Plan maintenance</button>}
       {!overdueOnly && view === 'Calendar' && !selected && next &&
         <button className="secondary" onClick={() => setMonth(monthAt(next.dueDate!, 0))}>Next reminder · {dateFormat.format(new Date(next.dueDate!))}</button>}
     </section>}
     {groups.map(([label, list]) => list.length > 0 && <section className="maintenance-group" key={label}>
       {label && <h3>{label}</h3>}
       <ul className="panel-card maintenance-rows">{list.map(row => <li key={row.id}>
-        <button onClick={() => setSheet({ mode: 'detail', reminder: row })}>
+        <button onClick={event => {
+          event.currentTarget.focus({ preventScroll: true })
+          setSheet({ mode: 'detail', reminder: row })
+        }}>
           <div><strong>{row.description}</strong><small>{dueText(row, unit, view === 'Mileage' || !row.dueDate, today)}</small></div>
           <span className="maintenance-urgency" data-urgency={row.urgency}>{urgencyLabels[row.urgency] ?? 'Reminder'}</span><Icon name="chevron"/>
         </button>
       </li>)}</ul>
     </section>)}
-    {data.snapshot && <p className="home-note">Updated {new Date(data.snapshot.fetchedAt).toLocaleString(undefined,
-      { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>}
-
     {active && activeSheet?.mode === 'add' && <ReminderEditor unit={unit} data={data} close={close} mode="add"
       initial={{ description: '', metric: view === 'Calendar' ? 'Date' : 'Odometer', dueDate: addDate, dueOdometer: null, notes: '', tags: '' }}
-      saved={async target => { await data.request('reminders', 'POST', { target }); addFocus(target) }}/>}
+      saved={async target => { await data.request('reminders', 'POST', { target }); void data.refresh() }}
+      onSaved={addFocus}/>}
     {active && activeSheet?.mode === 'detail' && (() => {
       const row = activeSheet.reminder
       return <MaintenanceSheet title={row.description} close={close}>
@@ -238,16 +275,16 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
     {active && (activeSheet?.mode === 'edit' || activeSheet?.mode === 'schedule') &&
       <ReminderEditor key={activeSheet.mode} unit={unit} data={data} mode={activeSheet.mode} close={close}
         initial={data.work.find(item => item.reminder.id === activeSheet.reminder.id && item.phase === 'queued')?.change?.target ?? activeSheet.reminder}
-        saved={async target => { await data.enqueue(activeSheet.reminder, target); close() }}/>}
+        saved={target => data.enqueue(activeSheet.reminder, target)}/>}
     {active && activeSheet?.mode === 'service' && <RecordService reminder={activeSheet.reminder} data={data} unit={unit} close={close}
       saved={() => { setMessage('Service saved on this device'); playHaptic('success'); close() }}/>}
     {active && activeSheet?.mode === 'remove' && <MaintenanceSheet title="Permanently remove reminder?" close={close}>
-      <div className="maintenance-sheet-body">
+      {finish => <div className="maintenance-sheet-body">
         <p>{activeSheet.reminder.description} and its recurring schedule will be removed from LubeLogger. Service records are kept.</p>
         {actionError && <p role="alert">{actionError}</p>}
         <button className="discard-button" disabled={working} onClick={() =>
-          void action(() => data.enqueue(activeSheet.reminder, null), close)}>Remove permanently</button>
-      </div>
+          void action(() => data.enqueue(activeSheet.reminder, null), finish)}>Remove permanently</button>
+      </div>}
     </MaintenanceSheet>}
     {active && activeSheet?.mode === 'review' && <Review work={activeSheet.work} data={data} close={close}/>}
   </div>

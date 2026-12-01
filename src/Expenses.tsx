@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import { useLayoutEffect, useState } from 'react'
 import { Icon } from './Icon'
+import { LoadingRows } from './LoadingRows'
 import { ExpenseActivity } from './ExpenseActivity'
 import { playHaptic } from './haptics'
 import { odometerUnit, type Vehicle } from './vehicles'
@@ -42,7 +43,7 @@ export function Expenses({ vehicle, expenses, search }: {
         {monthToDate && <p>This month to date · <Link to={`/vehicles/${vehicle.id}/expenses`}>Show all dates</Link></p>}
       </div>
       {(error || unavailable.length > 0) && <p role="alert">Could not load {error ? 'all' : unavailable.join(', ')} expenses. <button className="secondary" onClick={refresh}>Retry</button></p>}
-      {!error && (!rows ? <p role="status">Loading expenses…</p> :
+      {!error && (!rows ? <LoadingRows label="Loading expenses…"/> :
         !all && unavailable.length && !rows.length ? null :
         rows.length ? <ExpenseList rows={rows} partial={unavailable.length > 0} unit={odometerUnit(vehicle)}/> :
         all ? <p>{unavailable.length ? 'No entries in the available categories.' : monthToDate ? 'No expenses so far this month.' : 'No expenses yet.'}</p> :

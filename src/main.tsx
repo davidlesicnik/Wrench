@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fetchVehicles, type Vehicle } from './vehicles'
 import { BrowserRouter, Link, useLocation, useNavigate } from 'react-router-dom'
@@ -7,9 +7,11 @@ import { Expenses } from './Expenses'
 import { Maintenance } from './Maintenance'
 import { canDeleteLocalService, useMaintenance } from './maintenanceData'
 import { SegmentedControl } from './SegmentedControl'
-import { Home } from './Home'
+import { Home, HomeVehicleHeader } from './Home'
+import { homeOverview } from './homeOverview'
+import { LoadingRows } from './LoadingRows'
 import { Statistics } from './Statistics'
-import { calendarDate, types, useExpenseHistory } from './expenseHistory'
+import { calendarDate, todayDate, types, useExpenseHistory } from './expenseHistory'
 import { VehiclePanel } from './VehiclePanel'
 import { Icon } from './Icon'
 import { hapticsEnabled, playHaptic, playSelectionTick, setHapticsEnabled } from './haptics'
@@ -202,14 +204,21 @@ function VehicleScreens({ vehicle, scope, active, search, scrollPositions }: {
     }
   }, [active, search])
 
-  usePageScroll(active === 'stats' ? statsScroll.current : scrollPositions, pathname + search, active === 'maintenance' ? Boolean(maintenance.snapshot || maintenance.error) : history.history !== null || history.error)
+  const showHome = visitedHome || active === 'home'
+  const today = todayDate()
+  const overview = useMemo(() => showHome && history.history && !history.error ? homeOverview(history.history.rows, today) : null,
+    [showHome, history.history, history.error, today])
+  usePageScroll(active === 'stats' ? statsScroll.current : scrollPositions, active === 'maintenance' ? pathname : pathname + search,
+    active === 'maintenance' ? Boolean(maintenance.snapshot || maintenance.error) : history.history !== null || history.error)
 
   return <>
-    <VehiclePanel title={active === 'maintenance' ? 'Maintenance' : active === 'stats' ? 'Statistics' : active === 'home' ? 'Home' : 'Expenses'} vehicle={vehicle}
+    <VehiclePanel title={active === 'maintenance' ? 'Maintenance' : active === 'stats' ? 'Statistics' :
+      active === 'home' ? vehicle.make + ' ' + vehicle.model : 'Expenses'} vehicle={vehicle}
+      headerContent={active === 'home' ? <HomeVehicleHeader vehicle={vehicle} mileage={overview?.mileage ?? null} loading={!history.history && history.loading}/> : undefined}
       addReminder={active === 'maintenance' ? () => setAddingReminder(key) : undefined}
       refreshExpenses={history.refresh}>
-      {(visitedHome || active === 'home') && <div hidden={active !== 'home'}>
-        <Home vehicle={vehicle} expenses={history} reminders={maintenance}/>
+      {showHome && <div hidden={active !== 'home'}>
+        <Home vehicle={vehicle} expenses={history} reminders={maintenance} overview={overview} today={today}/>
       </div>}
       {(visitedExpenses || active === 'expenses') && <div hidden={active !== 'expenses'}>
         {localServices.some(canDeleteLocalService) && <div className="panel-card maintenance-actions">
@@ -277,7 +286,7 @@ function App() {
   return <><Brand/><main className="garage"><h1>My vehicles</h1>{error ? <>
     <p role="alert">{error}</p>
     <button onClick={() => { setError(''); setAttempt(attempt + 1) }}>Retry</button>
-  </> : <p role="status">Loading vehicles…</p>}</main></>
+  </> : <LoadingRows label="Loading vehicles…"/>}</main></>
 }
 
 createRoot(document.getElementById('root')!).render(<BrowserRouter><App/></BrowserRouter>)

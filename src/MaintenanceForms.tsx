@@ -2,14 +2,21 @@ import { SegmentedControl } from './SegmentedControl'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { todayDate } from './expenseHistory'
 import { datePreset, whole, type Metric, type Reminder, type ReminderValues } from './reminders'
-import { useSheetSwipe } from './useSheetSwipe'
+import { usePanelSheet } from './usePanelSheet'
 import { playHaptic } from './haptics'
 import { ExpenseForm } from './ExpenseForm'
 import type { MaintenanceData, Service } from './maintenanceData'
 
-export function MaintenanceSheet({ title, children, close }: { title: string, children: ReactNode, close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const swipe = useSheetSwipe(close)
+type FinishSheet = (afterClose?: () => void) => void
+
+export function MaintenanceSheet({ title, children, close, canDismiss }: {
+  title: string, children: ReactNode | ((finish: FinishSheet) => ReactNode), close: () => void, canDismiss?: () => boolean
+}) {
+  const { dialog, swipe, dismiss, isClosing } = usePanelSheet(requestClose)
+  const finish: FinishSheet = (afterClose = close) => dismiss(afterClose)
+  function requestClose() {
+    if (!isClosing() && (canDismiss?.() ?? true)) finish()
+  }
   useEffect(() => {
     const sheet = dialog.current!
     const trigger = document.activeElement as HTMLElement | null
@@ -19,22 +26,24 @@ export function MaintenanceSheet({ title, children, close }: { title: string, ch
       if (trigger?.isConnected && !document.querySelector('dialog[open]')) trigger.focus({ preventScroll: true })
     }
   }, [])
-  return <dialog ref={dialog} className="panel-dialog maintenance-sheet" aria-label={title} onCancel={event => {
-    event.preventDefault()
-    close()
-  }}>
+  return <dialog ref={dialog} className="panel-dialog maintenance-sheet" aria-label={title}
+    onKeyDownCapture={event => { if (isClosing()) event.preventDefault() }}
+    onCancel={event => {
+      event.preventDefault()
+      requestClose()
+    }}>
     <header className="maintenance-sheet-header sheet-swipe-area" {...swipe}>
-      <h2>{title}</h2><button className="secondary" onClick={close}>Close</button>
+      <h2>{title}</h2><button className="secondary" onClick={requestClose}>Close</button>
     </header>
-    {children}
+    {typeof children === 'function' ? children(finish) : children}
   </dialog>
 }
 
 const metrics = ['Odometer', 'Date', 'Both'] as const
 
-export function ReminderEditor({ initial, mode, unit, data, close, saved }: {
+export function ReminderEditor({ initial, mode, unit, data, close, saved, onSaved }: {
   initial: ReminderValues, mode: 'add' | 'edit' | 'schedule', unit: string, data: MaintenanceData,
-  close: () => void, saved: (target: ReminderValues) => Promise<void>
+  close: () => void, saved: (target: ReminderValues) => Promise<void>, onSaved?: (target: ReminderValues) => void
 }) {
   const [metric, setMetric] = useState<Metric>(initial.metric)
   const [description, setDescription] = useState(initial.description)
@@ -73,14 +82,15 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved }: {
   const edited = exact !== (mode !== 'add') || description !== initial.description || metric !== initial.metric || notes !== initial.notes || tags !== initial.tags ||
     dueDate !== (mode === 'schedule' ? '' : initial.dueDate ?? todayDate()) ||
     odometer !== (mode === 'schedule' ? '' : initial.dueOdometer?.toString() ?? '') || !!distance || startEdited.current
-  function dismiss() {
-    if (saving.current) return
+  function canDismiss() {
+    if (saving.current) return false
     if (discard) setDiscard(false)
     else if (edited && !uncertain) setDiscard(true)
-    else close()
+    else return true
+    return false
   }
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent, finish: FinishSheet) {
     event.preventDefault()
     if (saving.current || !valid || uncertain) return
     if (mode === 'add' && !navigator.onLine) {
@@ -95,25 +105,25 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved }: {
     try {
       await saved(target)
       playHaptic('success')
+      finish(onSaved ? () => onSaved(target) : undefined)
     } catch (cause) {
       const status = (cause as { status?: number }).status
       if (mode === 'add' && (!status || status >= 500)) {
         setUncertain(true)
         setError('Could not confirm the save. Check the calendar before adding it again.')
       } else setError(cause instanceof Error ? cause.message : 'Could not save the reminder.')
-    } finally {
       saving.current = false
       setBusy(false)
     }
   }
 
   const title = mode === 'add' ? 'New reminder' : mode === 'edit' ? 'Edit reminder' : 'Reschedule reminder'
-  return <MaintenanceSheet title={title} close={dismiss}>
-    {discard ? <div className="maintenance-sheet-body">
+  return <MaintenanceSheet title={title} close={close} canDismiss={canDismiss}>
+    {finish => discard ? <div className="maintenance-sheet-body">
       <h3>Discard changes?</h3>
       <button className="secondary" autoFocus onClick={() => setDiscard(false)}>Keep editing</button>
-      <button className="maintenance-destructive secondary" onClick={close}>Discard</button>
-    </div> : <form className="maintenance-sheet-body" onSubmit={submit}>
+      <button className="maintenance-destructive secondary" onClick={() => finish()}>Discard</button>
+    </div> : <form className="maintenance-sheet-body" onSubmit={event => void submit(event, finish)}>
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={busy || uncertain}>
         {mode !== 'schedule' && <label>Reminder<input required value={description} onChange={event => setDescription(event.target.value)} placeholder="Oil change"/></label>}
@@ -150,7 +160,7 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved }: {
           <label>Tags (space separated)<input value={tags} onChange={event => setTags(event.target.value)}/></label>
         </details>}
       </fieldset>
-      {uncertain ? <button type="button" onClick={() => { void data.refresh(); close() }}>Check calendar</button>
+      {uncertain ? <button type="button" onClick={() => { void data.refresh(); finish() }}>Check calendar</button>
         : <button disabled={!valid || busy}>{busy ? 'Saving…' : mode === 'add' ? 'Save reminder' : 'Save on this device'}</button>}
     </form>}
   </MaintenanceSheet>

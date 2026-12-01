@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { todayDate, types } from './expenseHistory'
 import { playHaptic } from './haptics'
 import { Switch } from './Switch'
-import { useSheetSwipe } from './useSheetSwipe'
+import { usePanelSheet } from './usePanelSheet'
 
 function formValues(form: HTMLFormElement) {
   return JSON.stringify(Array.from(new FormData(form)))
@@ -19,12 +19,11 @@ export function ExpenseForm({ url, close, saved, linked }: {
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [uncertain, setUncertain] = useState(false)
   const sending = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const initialValues = useRef('')
   const previousFocus = useRef<HTMLElement | null>(null)
   const keepEditing = useRef<HTMLButtonElement>(null)
-  const swipe = useSheetSwipe(() => requestDismiss(true))
+  const { dialog, swipe, dismiss, isClosing } = usePanelSheet(() => requestDismiss(true))
 
   useEffect(() => {
     const sheet = dialog.current!
@@ -66,13 +65,13 @@ export function ExpenseForm({ url, close, saved, linked }: {
   }, [confirmDiscard])
 
   function requestDismiss(fromSwipe = false) {
-    if (sending.current || confirmDiscard) return
+    if (sending.current || confirmDiscard || isClosing()) return
     if (removal) { setRemoval(null); return }
     const fields = form.current!
     if (uncertain || (formValues(fields) === initialValues.current
       && !Array.from(fields.querySelectorAll('input')).some(input => input.validity.badInput))) {
       if (fromSwipe) playHaptic('impact')
-      close()
+      dismiss(close)
       return
     }
 
@@ -91,22 +90,22 @@ export function ExpenseForm({ url, close, saved, linked }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (sending.current || uncertain) return
+    if (sending.current || uncertain || isClosing()) return
     const data = new FormData(event.currentTarget)
     if (linked && data.get('reminderAction') === 'remove') { setRemoval(data); return }
     await send(data)
   }
 
   async function send(data: FormData) {
-    if (sending.current) return
+    if (sending.current || isClosing()) return
     const body = { ...Object.fromEntries(data), isFillToFull: data.has('isFillToFull'), missedFuelUp: data.has('missedFuelUp'), isRecurring: data.has('isRecurring') }
     sending.current = true
     setBusy(true)
     setError('')
     try {
-      if (linked) { await linked.submit(data); saved(); return }
+      if (linked) { await linked.submit(data); dismiss(saved, true); return }
       const response = await fetch(url!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (response.ok) { saved(); return }
+      if (response.ok) { dismiss(saved, true); return }
       if ([401, 403].includes(response.status)) {
         reportSaveProblem('The configured key needs permission to add expenses.')
         return
@@ -128,6 +127,7 @@ export function ExpenseForm({ url, close, saved, linked }: {
   return <dialog ref={dialog} className="panel-dialog expense-editor"
     aria-labelledby={confirmDiscard || removal ? 'discard-title' : 'expense-title'} onCancel={event => {
       event.preventDefault()
+      if (isClosing()) return
       if (removal) setRemoval(null)
       else if (confirmDiscard) setConfirmDiscard(false)
       else requestDismiss()
@@ -176,7 +176,7 @@ export function ExpenseForm({ url, close, saved, linked }: {
     <p>Your changes will be lost.</p>
     <div className="discard-actions">
       <button className="secondary" type="button" ref={keepEditing} onClick={() => setConfirmDiscard(false)}>Keep editing</button>
-      <button className="discard-button" type="button" onClick={close}>Discard</button>
+      <button className="discard-button" type="button" onClick={() => dismiss(close)}>Discard</button>
     </div>
   </section>}
   </dialog>

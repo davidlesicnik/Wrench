@@ -106,7 +106,9 @@ test('keeps remote notes and lets the user resolve overlapping reminder edits', 
   const remote = { ...original, description: 'Server inspection', notes: 'Remote note' }
   expect((await request.put(path + '/' + id, { headers, data: { original, target: remote } })).ok()).toBe(true)
   await editor.getByRole('button', { name: 'Save on this device' }).click()
-  await expect(page.getByText('The same reminder fields changed in LubeLogger.')).toBeVisible()
+  const activity = page.getByRole('region', { name: 'Maintenance activity' })
+  await expect(activity.getByRole('status')).toContainText('Needs review')
+  await expect(activity.getByText('The same reminder fields changed in LubeLogger.')).toBeVisible()
   await page.getByRole('button', { name: 'Apply my change' }).click()
   await expect(page.getByText('Synced with LubeLogger')).toBeVisible()
   await page.getByRole('button', { name: /My inspection/ }).click()
@@ -132,7 +134,7 @@ test('keeps calendar content readable on a compact iPhone in light and dark mode
   }
   await page.getByRole('button', { name: 'Add reminder' }).click()
   const editor = page.getByRole('dialog', { name: 'New reminder' })
-  await expect(editor).toHaveCSS('backdrop-filter', /blur/)
+  await expect(editor).toHaveCSS('backdrop-filter', 'none')
   await page.emulateMedia({ contrast: 'more' })
   await expect(editor).toHaveCSS('backdrop-filter', 'none')
 })
@@ -154,6 +156,15 @@ test('offers hour-based presets and keeps a permission-rejected reminder editabl
   await editor.getByRole('button', { name: 'Save reminder' }).click()
   await expect(editor.getByRole('alert')).toContainText('needs permission')
   await expect(editor.getByRole('textbox', { name: 'Reminder', exact: true })).toBeEditable()
+  await editor.getByRole('button', { name: 'Close' }).click()
+  const modalDuringExit = await editor.getByRole('button', { name: 'Discard' }).evaluate((button: HTMLButtonElement) => {
+    const sheet = button.closest('dialog')!
+    button.click()
+    return sheet.matches(':modal') && sheet.hasAttribute('data-closing')
+  })
+  expect(modalDuringExit).toBe(true)
+  await expect(editor).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add reminder' })).toBeFocused()
 })
 
 test('can discard a definitively rejected unsent service', async ({ page }) => {
@@ -165,12 +176,35 @@ test('can discard a definitively rejected unsent service', async ({ page }) => {
   await editor.getByLabel('Odometer or hours').fill('2400')
   await editor.getByLabel('Total cost').fill('12')
   await editor.getByRole('button', { name: 'Save on this device' }).click()
-  await expect(page.getByText('Needs attention')).toBeVisible()
+  await expect(page.getByText('Needs review')).toBeVisible()
   await page.getByRole('link', { name: 'Expenses', exact: true }).click()
   const discard = page.getByRole('button', { name: 'Delete unsent service · Oil change' })
   page.once('dialog', dialog => dialog.accept())
   await discard.click()
   await expect(discard).toHaveCount(0)
   await page.getByRole('link', { name: 'Maintenance', exact: true }).click()
-  await expect(page.getByText('Needs attention')).toHaveCount(0)
+  await expect(page.getByText('Needs review')).toHaveCount(0)
+})
+
+test('keeps reminder rows in place while refreshing', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/vehicles/7/maintenance')
+  const row = page.getByRole('button', { name: /Oil change/ })
+  await expect(row).toBeVisible()
+  const top = (await row.boundingBox())!.y
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route('/api/vehicles/7/reminders', async route => {
+    await gate
+    await route.continue()
+  })
+  try {
+    await page.getByRole('button', { name: 'Refresh reminders' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Refreshing reminders…' })).toBeVisible()
+    await expect(row).toBeVisible()
+    expect((await row.boundingBox())!.y).toBe(top)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('button', { name: 'Refresh reminders' })).toBeEnabled()
 })
