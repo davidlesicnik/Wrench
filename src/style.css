@@ -574,7 +574,8 @@ input, select, textarea {
   background: white;
 }
 .check input:checked { background: var(--action); }
-.check input:checked::before { margin-inline-start: auto; }
+.check input:checked::before { transform: translateX(1.25rem); }
+.check input:checked:dir(rtl)::before { transform: translateX(-1.25rem); }
 .native-switch input, .native-switch input:checked {
   appearance: auto;
   width: auto;
@@ -584,6 +585,40 @@ input, select, textarea {
   accent-color: var(--action);
 }
 .native-switch input::before { content: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root { --motion-ease-out: cubic-bezier(.22, 1, .36, 1); }
+
+  /* Clip the sliding screen without adding a scroll container for the sticky toolbar. */
+  #root { overflow-x: clip; }
+  :is(.garage, .vehicle-panel)[data-entering=true] {
+    --route-travel: clamp(2rem, 9vw, 4rem);
+    animation: route-enter 360ms var(--motion-ease-out);
+  }
+  .vehicle-panel, .garage:dir(rtl) { --route-offset: var(--route-travel); }
+  .garage, .vehicle-panel:dir(rtl) { --route-offset: calc(-1 * var(--route-travel)); }
+
+  /* The tab stays mounted so its controls and scroll state survive navigation. */
+  .garage-list, .vehicle-tab:not([hidden]) {
+    animation: content-enter 200ms var(--motion-ease-out);
+  }
+  .vehicle a, .toolbar-button { transition: background-color 140ms ease-out; }
+
+  .expense-category-value, .editor-options, .discard-prompt, .panel-save-status {
+    animation: content-enter 180ms var(--motion-ease-out);
+  }
+  .check:not(.native-switch) input { transition: background-color 180ms ease-out; }
+  .check:not(.native-switch) input::before { transition: transform 230ms var(--motion-ease-out); }
+  .stats-bar span { transition: width 230ms var(--motion-ease-out); }
+
+  @keyframes route-enter {
+    from { opacity: .65; transform: translateX(var(--route-offset)); }
+  }
+  @keyframes content-enter {
+    from { opacity: .68; }
+  }
+}
+
 @media (min-width: 700px) {
   .panel-dialog { inset: 0; margin: auto; }
   .expense-editor {

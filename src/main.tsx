@@ -139,18 +139,18 @@ function Card({ vehicle: v }: { vehicle: Vehicle }) {
     <span className="chevron"><Icon name="chevron"/></span></Link></li>
 }
 
-function Garage({ vehicles, showSold, selectSold }: {
-  vehicles: Vehicle[], showSold: boolean, selectSold: (value: boolean) => void
+function Garage({ vehicles, showSold, selectSold, animateEntrance }: {
+  vehicles: Vehicle[], showSold: boolean, selectSold: (value: boolean) => void, animateEntrance: boolean
 }) {
   const sold = vehicles.filter(v => v.soldDate?.trim())
   const owned = vehicles.filter(v => !v.soldDate?.trim())
-  return <main className="garage"><header><h1>My vehicles</h1></header>
+  return <main className="garage" data-entering={animateEntrance}><header><h1>My vehicles</h1></header>
     {vehicles.length === 0 ? <p>Add a vehicle in LubeLogger to get started</p> : <>
       {sold.length > 0 && <SegmentedControl label="Vehicles" options={['Owned', 'Sold'] as const}
         value={showSold ? 'Sold' : 'Owned'} select={option => selectSold(option === 'Sold')}
         renderLabel={option => <>{option} <small>{option === 'Owned' ? owned.length : sold.length}</small></>}/>}
       {!sold.length && <h2 className="section-title">Your garage <small>{owned.length} {owned.length === 1 ? 'vehicle' : 'vehicles'}</small></h2>}
-      <ul className="garage-list">{(showSold && sold.length ? sold : owned).map(v => <Card key={v.id} vehicle={v}/>)}</ul>
+      <ul className="garage-list" key={showSold ? 'sold' : 'owned'}>{(showSold && sold.length ? sold : owned).map(v => <Card key={v.id} vehicle={v}/>)}</ul>
       {!showSold && !owned.length && <p>No owned vehicles.</p>}
     </>}
     {typeof navigator.vibrate === 'function' && <div className="garage-preferences">
@@ -171,8 +171,8 @@ function usePageScroll(positions: Map<string, number>, route: string | null, rea
   }, [positions, route, ready])
 }
 
-function VehicleScreens({ vehicle, scope, active, search, scrollPositions }: {
-  vehicle: Vehicle, scope: string, active: string, search: string, scrollPositions: Map<string, number>
+function VehicleScreens({ vehicle, scope, active, search, scrollPositions, animateEntrance }: {
+  vehicle: Vehicle, scope: string, active: string, search: string, scrollPositions: Map<string, number>, animateEntrance: boolean
 }) {
   const { pathname, key } = useLocation()
   const history = useExpenseHistory(vehicle.id)
@@ -214,13 +214,14 @@ function VehicleScreens({ vehicle, scope, active, search, scrollPositions }: {
   return <>
     <VehiclePanel title={active === 'maintenance' ? 'Maintenance' : active === 'stats' ? 'Statistics' :
       active === 'home' ? vehicle.make + ' ' + vehicle.model : 'Expenses'} vehicle={vehicle}
+      animateEntrance={animateEntrance}
       headerContent={active === 'home' ? <HomeVehicleHeader vehicle={vehicle} mileage={overview?.mileage ?? null} loading={!history.history && history.loading}/> : undefined}
       addReminder={active === 'maintenance' ? () => setAddingReminder(key) : undefined}
       refreshExpenses={history.refresh}>
-      {showHome && <div hidden={active !== 'home'}>
+      {showHome && <div className="vehicle-tab" hidden={active !== 'home'}>
         <Home vehicle={vehicle} expenses={history} reminders={maintenance} overview={overview} today={today}/>
       </div>}
-      {(visitedExpenses || active === 'expenses') && <div hidden={active !== 'expenses'}>
+      {(visitedExpenses || active === 'expenses') && <div className="vehicle-tab" hidden={active !== 'expenses'}>
         {localServices.some(canDeleteLocalService) && <div className="panel-card maintenance-actions">
           {localServices.filter(canDeleteLocalService).map(item =>
             <button key={item.id} className="secondary" onClick={() => {
@@ -231,11 +232,11 @@ function VehicleScreens({ vehicle, scope, active, search, scrollPositions }: {
         </div>}
         <Expenses vehicle={vehicle} expenses={shownHistory} search={active === 'expenses' ? search : expensesSearch}/>
       </div>}
-      {(visitedMaintenance || active === 'maintenance') && <div hidden={active !== 'maintenance'}>
+      {(visitedMaintenance || active === 'maintenance') && <div className="vehicle-tab" hidden={active !== 'maintenance'}>
         <Maintenance vehicle={vehicle} data={maintenance} active={active === 'maintenance'} add={addingReminder === key}
           closeAdd={() => setAddingReminder(null)}/>
       </div>}
-      {(visitedStats || active === 'stats') && <div hidden={active !== 'stats'}>
+      {(visitedStats || active === 'stats') && <div className="vehicle-tab" hidden={active !== 'stats'}>
         <Statistics vehicle={vehicle} expenses={history}/>
       </div>}
     </VehiclePanel>
@@ -245,6 +246,11 @@ function VehicleScreens({ vehicle, scope, active, search, scrollPositions }: {
 
 function App() {
   const location = useLocation()
+  const match = vehicleRoute.exec(location.pathname)
+  const screen = match ? 'vehicle' : 'garage'
+  const [initialScreen] = useState(screen)
+  const [animateEntrance, setAnimateEntrance] = useState(false)
+  if (!animateEntrance && screen !== initialScreen) setAnimateEntrance(true)
   const [garage, setGarage] = useState<Awaited<ReturnType<typeof fetchVehicles>> | null>(null)
   const vehicles = garage?.vehicles
   const [showSold, selectSold] = useState(false)
@@ -268,7 +274,6 @@ function App() {
       window.removeEventListener('online', reconnect)
     }
   }, [attempt])
-  const match = vehicleRoute.exec(location.pathname)
   useLayoutEffect(() => {
     const previous = history.scrollRestoration
     history.scrollRestoration = 'manual'
@@ -280,9 +285,9 @@ function App() {
   if (vehicles && match) {
     if (!vehicle) return <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>
     return <VehicleScreens key={garage!.scope + ":" + vehicle.id} scope={garage!.scope} vehicle={vehicle} active={match[2]} search={location.search}
-      scrollPositions={scrollPositions.current}/>
+      scrollPositions={scrollPositions.current} animateEntrance={animateEntrance}/>
   }
-  if (vehicles) return <><Brand/><Garage vehicles={vehicles} showSold={showSold} selectSold={selectSold}/></>
+  if (vehicles) return <><Brand/><Garage vehicles={vehicles} showSold={showSold} selectSold={selectSold} animateEntrance={animateEntrance}/></>
   return <><Brand/><main className="garage"><h1>My vehicles</h1>{error ? <>
     <p role="alert">{error}</p>
     <button onClick={() => { setError(''); setAttempt(attempt + 1) }}>Retry</button>
