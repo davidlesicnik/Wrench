@@ -6,6 +6,7 @@
 !tsconfig.json
 !server.mjs
 !expenses.mjs
+!maintenance.mjs
 !upstream.mjs
 !public
 !public/**
