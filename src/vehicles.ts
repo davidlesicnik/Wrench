@@ -35,11 +35,15 @@ type Garage = { vehicles: Vehicle[], scope: string }
 
 export async function fetchVehicles(signal: AbortSignal): Promise<Garage> {
   const response = await fetch('/api/vehicles', { signal, cache: 'no-store' }).catch(() => null)
-  const scope = response?.headers.get('X-Wrench-Garage')
-  if (!response || response.status >= 500) {
+  if (!response) throw new Error('Could not reach Wrench. Check your connection and retry.')
+  if (response.headers.has('X-Wrench-Auth')) {
+    throw new Error(response.status === 401 ? 'Your session expired. Reload Wrench to sign in.'
+      : response.status === 403 ? 'Your account does not have access to this garage.' : 'Authelia is unavailable. Try again.')
+  }
+  const scope = response.headers.get('X-Wrench-Garage')
+  if (response.status >= 500 && scope) {
     const garage = await stored<Garage>('garage').catch(() => undefined)
-    if (garage && (!scope || scope === garage.scope)) return garage
-    if (!response) throw new Error('Could not reach Wrench. Check your connection and retry.')
+    if (garage?.scope === scope) return garage
   }
   if ([401, 403].includes(response.status)) throw new Error('Access denied. Check the LubeLogger API key configured in Compose.')
   if (!response.ok) throw new Error('Could not load vehicles. Check the LubeLogger URL and connectivity from the container.')

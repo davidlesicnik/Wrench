@@ -12,3 +12,5 @@
 !public/**
 !licenses
 !licenses/**
+!authelia.mjs
+!api.mjs

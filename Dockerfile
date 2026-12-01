@@ -10,7 +10,7 @@ RUN npm run build
 FROM node:22-alpine
 WORKDIR /app
 COPY --from=build /app/dist ./dist
-COPY server.mjs expenses.mjs maintenance.mjs upstream.mjs ./
+COPY api.mjs authelia.mjs server.mjs expenses.mjs maintenance.mjs upstream.mjs ./
 COPY licenses ./licenses
 USER node
 EXPOSE 8080
