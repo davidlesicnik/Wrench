@@ -152,7 +152,7 @@ export function ExpenseForm({ url, close, saved, linked }: {
           ? <label>Fuel consumed<input type="number" inputMode="decimal" min=".001" step=".001" name="fuelConsumed" required/></label>
           : <label>Description<input name="description" defaultValue={linked?.description} required/></label>}
       </fieldset>
-      {(type === 'Fuel' || type === 'Tax') && <fieldset disabled={busy || uncertain} aria-label="Options">
+      {(type === 'Fuel' || type === 'Tax') && <fieldset className="editor-options" disabled={busy || uncertain} aria-label="Options">
         {type === 'Fuel' ? <><Switch label="Filled to full" name="isFillToFull" defaultChecked/>
           <Switch label="Missed fuel-up" name="missedFuelUp"/>
         </> : <Switch label="Recurring tax" name="isRecurring"/>}

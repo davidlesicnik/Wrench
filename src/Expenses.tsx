@@ -35,7 +35,7 @@ export function Expenses({ vehicle, expenses, search }: {
       <div className="expense-filters panel-card">
         <label className="expense-category">
           <span>Category</span>
-          <span className="expense-category-value" aria-hidden="true">{category}<Icon name="chevron"/></span>
+          <span className="expense-category-value" key={category} aria-hidden="true">{category}<Icon name="chevron"/></span>
           <select value={category} onChange={event => chooseCategory(event.target.value)}>
             {['All', ...types].map(type => <option key={type}>{type}</option>)}
           </select>
