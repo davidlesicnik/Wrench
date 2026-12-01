@@ -33,6 +33,7 @@ jobs:
             --tag "${image}:sha-${GITHUB_SHA}" .
 
       - name: Push image to GitHub Container Registry
+        id: registry
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,4 +48,23 @@ jobs:
           if [[ "$GITHUB_SHA" == "$main_sha" ]]; then
             docker tag "$commit_tag" "${image}:latest"
             docker push "${image}:latest"
+            if [[ "$GITHUB_REPOSITORY" == davidlesicnik/wrench ]]; then
+              digest=$(docker buildx imagetools inspect "$commit_tag" --format '{{.Manifest.Digest}}')
+              printf 'image_reference=%s@%s\n' "$commit_tag" "$digest" >> "$GITHUB_OUTPUT"
+            fi
           fi
+
+      - name: Propose the homelab image update
+        if: steps.registry.outputs.image_reference != ''
+        env:
+          IMAGE_REFERENCE: ${{ steps.registry.outputs.image_reference }}
+          DEPLOY_KEY: ${{ secrets.HOMELAB_NIX_DEPLOY_KEY }}
+        run: |
+          set -eu
+          : "${DEPLOY_KEY:?Set HOMELAB_NIX_DEPLOY_KEY for the Wrench publisher}"
+          umask 077
+          key_file=$(mktemp "$RUNNER_TEMP/wrench-deploy-key.XXXXXX")
+          trap 'unlink "$key_file"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key_file"
+          export GIT_SSH_COMMAND="ssh -i \"$key_file\" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"$GITHUB_WORKSPACE/.github/github_known_hosts\""
+          python3 scripts/update-homelab-image.py
