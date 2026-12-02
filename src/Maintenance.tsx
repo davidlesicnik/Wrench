@@ -1,5 +1,6 @@
+import type { Draft } from './offlineEntries'
 import { SegmentedControl } from './SegmentedControl'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
 import { LoadingRows } from './LoadingRows'
@@ -102,7 +103,8 @@ function Review({ work, data, close }: { work: Work, data: MaintenanceData, clos
   </MaintenanceSheet>
 }
 
-export function Maintenance({ vehicle, data, add, closeAdd, active }: {
+export function Maintenance({ vehicle, data, add, closeAdd, active, enqueue, offlineActivity }: {
+  enqueue?: (draft: Draft) => Promise<void>, offlineActivity?: ReactNode
   vehicle: Vehicle, data: MaintenanceData, add: boolean, closeAdd: () => void, active: boolean
 }) {
   const today = todayDate()
@@ -168,7 +170,7 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
     setOverdue(false)
     setView(target.dueDate ? 'Calendar' : 'Mileage')
     if (target.dueDate) { setMonth(monthAt(target.dueDate, 0)); setSelected(target.dueDate) }
-    setMessage('Reminder added')
+    setMessage(enqueue ? 'Reminder saved on this device' : 'Reminder added')
     close()
     requestAnimationFrame(() => content.current?.focus())
   }
@@ -189,6 +191,15 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
     </div>
     {message && <p role="status">{message}</p>}
     {actionError && <p role="alert">{actionError}</p>}
+    {offlineActivity}
+    {data.legacyCount > 0 && <section className="panel-card maintenance-work">
+      <p>There are older maintenance changes saved on this browser without an account.</p>
+      <button className="secondary" disabled={working} onClick={() => {
+        if (window.confirm('Import older changes for review under your current sign-in? You can choose which changes to send.')) {
+          void action(data.importLegacy)
+        }
+      }}>Import older changes</button>
+    </section>}
     {data.work.length > 0 && <section className="panel-card maintenance-work" aria-label="Maintenance activity">
       {data.work.map(item => {
         const status = workStatus(item)
@@ -248,9 +259,10 @@ export function Maintenance({ vehicle, data, add, closeAdd, active }: {
         </button>
       </li>)}</ul>
     </section>)}
-    {active && activeSheet?.mode === 'add' && <ReminderEditor unit={unit} data={data} close={close} mode="add"
+    {active && activeSheet?.mode === 'add' && <ReminderEditor unit={unit} data={data} close={close} mode="add" local={Boolean(enqueue)}
       initial={{ description: '', metric: view === 'Calendar' ? 'Date' : 'Odometer', dueDate: addDate, dueOdometer: null, notes: '', tags: '' }}
-      saved={async target => { await data.request('reminders', 'POST', { target }); void data.refresh() }}
+      saved={enqueue ? target => enqueue({ kind: 'reminders', body: { target } }) :
+        async target => { await data.request('reminders', 'POST', { target }); void data.refresh() }}
       onSaved={addFocus}/>}
     {active && activeSheet?.mode === 'detail' && (() => {
       const row = activeSheet.reminder

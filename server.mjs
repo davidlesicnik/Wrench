@@ -1,7 +1,19 @@
 import { authorize } from './authelia.mjs'
 import { serveApi } from './api.mjs'
 import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readFile, readdir } from 'node:fs/promises'
+
+const dist = new URL('./dist/', import.meta.url)
+const [html, worker, assets] = await Promise.all([
+  readFile(new URL('index.html', dist)),
+  readFile(new URL('maintenance-worker.js', dist), 'utf8'),
+  readdir(new URL('assets/', dist))
+])
+const precache = ['/', '/manifest.webmanifest', '/icons/wrench-192.png', '/icons/wrench-512.png',
+  ...assets.filter(asset => /^[\w.-]+\.(js|css)$/.test(asset)).sort().map(asset => '/assets/' + asset)]
+const version = createHash('sha256').update(html).update(worker).update(JSON.stringify(precache)).digest('hex')
+const workerScript = 'const build = ' + JSON.stringify({ version, precache }) + ';\n' + worker
 
 createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
@@ -17,7 +29,8 @@ createServer(async (req, res) => {
       : /^\/icons\/wrench-(192|512)\.png$/.test(path) ? 'image/png' : null
   if (!staticType && !['/', '/login', '/garage'].includes(path) && !/^\/vehicles\/[1-9]\d*\/(home|expenses|stats|maintenance)$/.test(path)) return res.writeHead(404).end()
   try {
-    const body = await readFile(new URL('dist' + (staticType ? path : '/index.html'), import.meta.url))
+    const body = path === '/maintenance-worker.js' ? workerScript
+      : staticType ? await readFile(new URL(path.slice(1), dist)) : html
     const type = staticType ?? 'text/html'
     res.writeHead(200, { 'Content-Type': type.startsWith('image/') ? type : type + '; charset=utf-8' }).end(body)
   } catch {

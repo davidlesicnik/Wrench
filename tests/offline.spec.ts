@@ -1,0 +1,196 @@
+import { once } from 'node:events'
+import { createServer, request as proxyRequest } from 'node:http'
+import { expect, firefox, test } from '@playwright/test'
+
+test.use({ serviceWorkers: 'allow' })
+
+test('downloads by default, reopens offline, and syncs expenses and reminders', async ({ context, page, request, browserName }) => {
+  const name = `Offline reminder ${browserName}`
+  const note = `Offline fuel ${browserName}`
+  await page.goto('/')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await expect(page.getByRole('button', { name: /offline access|offline downloads/i })).toHaveCount(0)
+  await page.close()
+  await context.setOffline(true)
+
+  const reopened = await context.newPage()
+  await reopened.goto('/vehicles/7/maintenance')
+  await expect(reopened.getByText('Offline · Showing saved data')).toBeVisible()
+  await expect(reopened.getByRole('button', { name: /Oil change/ })).toBeVisible()
+  await reopened.getByRole('button', { name: 'Add reminder' }).click()
+  let editor = reopened.getByRole('dialog', { name: 'New reminder' })
+  await editor.getByRole('textbox', { name: 'Reminder', exact: true }).fill(name)
+  await editor.getByRole('button', { name: 'Date', exact: true }).click()
+  await editor.getByRole('button', { name: 'Save on this device' }).click()
+  await expect(reopened.getByText(name, { exact: true })).toBeVisible()
+  await reopened.getByRole('link', { name: 'Expenses', exact: true }).click()
+  await reopened.getByRole('button', { name: 'Add expense' }).click()
+  editor = reopened.getByRole('dialog', { name: 'Add expense' })
+  await editor.getByLabel('Total cost').fill('12.34')
+  await editor.getByLabel('Odometer or hours').fill('2400')
+  await editor.getByLabel('Fuel consumed').fill('2.34')
+  await editor.getByLabel('Notes').fill(note)
+  await editor.getByRole('button', { name: 'Save on this device' }).click()
+  await expect(reopened.getByText(note, { exact: true })).toBeVisible()
+  await reopened.close()
+  const restarted = await context.newPage()
+  await restarted.goto('/vehicles/7/expenses')
+  await expect(restarted.getByText(note, { exact: true })).toBeVisible()
+  await restarted.getByRole('link', { name: /My vehicles/ }).click()
+  await context.setOffline(false)
+
+  await expect.poll(async () => {
+    const response = await request.get('/api/vehicles/7/expenses')
+    return (await response.json()).rows.filter((row: { notes?: string }) => row.notes === note).length
+  }).toBe(1)
+  await expect.poll(async () => {
+    const response = await request.get('/api/vehicles/7/reminders')
+    return (await response.json()).filter((row: { description?: string }) => row.description === name).length
+  }).toBe(1)
+})
+
+test('drops offline access after a live Authelia denial', async ({ context, page, baseURL }) => {
+  await page.goto('/')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await context.clearCookies({ name: 'session' })
+  await context.addCookies([{ name: 'session', value: 'outsider', url: baseURL!, httpOnly: true }])
+  await expect.poll(() => page.evaluate(async () => (await fetch('/api/vehicles')).status)).toBe(403)
+  await page.close()
+  await context.setOffline(true)
+  const reopened = await context.newPage()
+  await reopened.goto('/').catch(() => undefined)
+  await expect(reopened.getByRole('link', { name: /Example Tourer/ })).toHaveCount(0)
+})
+
+test('keeps an ambiguous expense upload for review without sending it again', async ({ context, page, request, browserName }) => {
+  const name = `Maintenance recovery offline ${browserName}`
+  const path = '/vehicles/8/expenses'
+  await page.goto('/')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await page.goto(path)
+  await context.setOffline(true)
+  await page.getByRole('button', { name: 'Add expense' }).click()
+  const editor = page.getByRole('dialog', { name: 'Add expense' })
+  await editor.getByLabel('Expense type').selectOption('Service')
+  await editor.getByLabel('Total cost').fill('20')
+  await editor.getByLabel('Odometer or hours').fill('2400')
+  await editor.getByLabel('Description').fill(name)
+  await editor.getByRole('button', { name: 'Save on this device' }).click()
+  await expect(page.getByText('Pending sync')).toBeVisible()
+  await context.setOffline(false)
+  const activity = page.getByRole('region', { name: 'Offline activity' })
+  await expect(activity.getByText('Upload unconfirmed')).toBeVisible({ timeout: 10000 })
+  await page.reload()
+  await expect(activity.getByText('Upload unconfirmed')).toBeVisible()
+  const rows = (await (await request.get('/api' + path)).json()).rows
+  expect(rows.filter((row: { description?: string }) => row.description === name)).toHaveLength(1)
+})
+
+test('cold starts Firefox with its persisted profile and no reachable Wrench server', async ({ browserName, baseURL }, testInfo) => {
+  test.skip(browserName !== 'firefox', 'Exercises a full Firefox restart.')
+  let upstreamAvailable = true
+  const proxy = createServer((incoming, outgoing) => {
+    if (!upstreamAvailable) return outgoing.writeHead(502).end()
+    const upstream = proxyRequest(new URL(incoming.url!, baseURL), { headers: incoming.headers }, response => {
+      outgoing.writeHead(response.statusCode!, response.headers)
+      response.pipe(outgoing)
+    })
+    upstream.on('error', () => outgoing.destroy())
+    incoming.pipe(upstream)
+  })
+  await once(proxy.listen(0, '127.0.0.1'), 'listening')
+  const address = proxy.address()
+  if (!address || typeof address === 'string') throw new Error('Loopback proxy did not start.')
+  const url = `http://127.0.0.1:${address.port}`
+  const profile = testInfo.outputPath('firefox-profile')
+  let browser = await firefox.launchPersistentContext(profile)
+  try {
+    await browser.addCookies([{ name: 'session', value: 'member', url }])
+    const page = browser.pages()[0]
+    await page.goto(url)
+    await expect(page.getByText('Ready for offline use')).toBeVisible()
+    await browser.close()
+    upstreamAvailable = false
+
+    browser = await firefox.launchPersistentContext(profile)
+    const reopened = browser.pages()[0]
+    await reopened.goto(url + '/vehicles/7/maintenance')
+    await expect(reopened.getByText('Offline · Showing saved data')).toBeVisible()
+    await expect(reopened.getByRole('button', { name: /Oil change/ })).toBeVisible()
+    await browser.close()
+    await once(proxy.close(), 'close')
+
+    browser = await firefox.launchPersistentContext(profile)
+    const disconnected = browser.pages()[0]
+    await disconnected.goto(url + '/vehicles/7/maintenance')
+    await expect(disconnected.getByText('Offline · Showing saved data')).toBeVisible()
+    await expect(disconnected.getByRole('button', { name: /Oil change/ })).toBeVisible()
+  } finally {
+    await browser.close()
+    if (proxy.listening) await once(proxy.close(), 'close')
+  }
+})
+
+test('retries queued work when Wrench becomes reachable without a browser online event', async ({ context, page, request, browserName, baseURL }) => {
+  const note = `Gateway retry ${browserName}`
+  await page.goto('/')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await page.goto('/vehicles/7/expenses')
+  await page.getByRole('button', { name: 'Add expense' }).click()
+  const editor = page.getByRole('dialog', { name: 'Add expense' })
+  await editor.getByLabel('Expense type').selectOption('Tax')
+  await editor.getByLabel('Total cost').fill('13')
+  await editor.getByLabel('Description').fill(note)
+  await context.clearCookies({ name: 'session' })
+  await context.addCookies([{ name: 'session', value: 'unavailable', url: baseURL!, httpOnly: true }])
+  const unavailable = page.waitForResponse(response => response.url().endsWith('/api/session') && response.status() === 503)
+  await editor.getByRole('button', { name: 'Save on this device' }).click()
+  await expect(page.getByText('Pending sync')).toBeVisible()
+  await unavailable
+  await context.clearCookies({ name: 'session' })
+  await context.addCookies([{ name: 'session', value: 'member', url: baseURL!, httpOnly: true }])
+  await expect.poll(async () => {
+    const rows = (await (await request.get('/api/vehicles/7/expenses')).json()).rows
+    return rows.filter((row: { description?: string }) => row.description === note).length
+  }, { timeout: 10000 }).toBe(1)
+})
+
+test('reviews older maintenance work before sending it under the current account', async ({ page, request, browserName }) => {
+  const name = `Older device service ${browserName}`
+  const garage = await request.get('/api/vehicles')
+  const scope = garage.headers()['x-wrench-garage']
+  await page.goto('/')
+  await page.getByRole('heading', { name: 'My vehicles' }).waitFor()
+  await page.evaluate(async ({ key, name }) => {
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('wrench-maintenance', 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('records')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const write = db.transaction('records', 'readwrite')
+        write.objectStore('records').put([{
+          id: name, phase: 'queued',
+          reminder: { id: 1, description: name },
+          service: { date: '2026-11-29', cost: '25', odometer: '2000', description: name, notes: '' }
+        }], key)
+        write.oncomplete = () => { db.close(); resolve() }
+        write.onabort = () => { db.close(); reject(write.error) }
+      }
+    })
+  }, { key: `maintenance:${scope}:3`, name })
+  await page.goto('/vehicles/3/maintenance')
+  const importButton = page.getByRole('button', { name: 'Import older changes' })
+  await expect(importButton).toBeVisible()
+  expect(await (await request.get('/api/vehicles/3/maintenance-service')).json()).toEqual(
+    expect.not.arrayContaining([expect.objectContaining({ description: name })])
+  )
+  page.once('dialog', dialog => dialog.accept())
+  await importButton.click()
+  const activity = page.getByRole('region', { name: 'Maintenance activity' })
+  await expect(activity.getByText(name)).toBeVisible()
+  await expect(activity.getByRole('button', { name: 'Review service upload' })).toBeVisible()
+  expect(await (await request.get('/api/vehicles/3/maintenance-service')).json()).toEqual(
+    expect.not.arrayContaining([expect.objectContaining({ description: name })])
+  )
+})

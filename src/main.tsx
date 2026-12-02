@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { fetchVehicles, type Vehicle } from './vehicles'
+import { fetchVehicles, type Garage as GarageData, type Vehicle } from './vehicles'
 import { BrowserRouter, Link, useLocation, useNavigate } from 'react-router-dom'
 import { Expenses } from './Expenses'
 import { Maintenance } from './Maintenance'
@@ -14,8 +14,10 @@ import { Statistics } from './Statistics'
 import { calendarDate, todayDate, types, useExpenseHistory } from './expenseHistory'
 import { VehiclePanel } from './VehiclePanel'
 import { Icon } from './Icon'
-import { hapticsEnabled, playHaptic, playSelectionTick, setHapticsEnabled } from './haptics'
-import { Switch } from './Switch'
+import { playHaptic, playSelectionTick } from './haptics'
+import { useOfflineAccess } from './offlineAccess'
+import { useOfflineEntries, type OfflineEntries } from './offlineEntries'
+import { OfflineActivity } from './OfflineActivity'
 import './theme.css'
 import './style.css'
 import './maintenance.css'
@@ -139,7 +141,8 @@ function Card({ vehicle: v }: { vehicle: Vehicle }) {
     <span className="chevron"><Icon name="chevron"/></span></Link></li>
 }
 
-function Garage({ vehicles, showSold, selectSold, animateEntrance }: {
+function Garage({ vehicles, showSold, selectSold, animateEntrance, offlineStatus }: {
+  offlineStatus: ReactNode
   vehicles: Vehicle[], showSold: boolean, selectSold: (value: boolean) => void, animateEntrance: boolean
 }) {
   const sold = vehicles.filter(v => v.soldDate?.trim())
@@ -153,9 +156,7 @@ function Garage({ vehicles, showSold, selectSold, animateEntrance }: {
       <ul className="garage-list" key={showSold ? 'sold' : 'owned'}>{(showSold && sold.length ? sold : owned).map(v => <Card key={v.id} vehicle={v}/>)}</ul>
       {!showSold && !owned.length && <p>No owned vehicles.</p>}
     </>}
-    {typeof navigator.vibrate === 'function' && <div className="garage-preferences">
-      <Switch label="Haptic feedback" defaultChecked={hapticsEnabled()} onChange={setHapticsEnabled}/>
-    </div>}
+    {offlineStatus}
   </main>
 }
 
@@ -171,12 +172,44 @@ function usePageScroll(positions: Map<string, number>, route: string | null, rea
   }, [positions, route, ready])
 }
 
-function VehicleScreens({ vehicle, scope, active, search, scrollPositions, animateEntrance }: {
-  vehicle: Vehicle, scope: string, active: string, search: string, scrollPositions: Map<string, number>, animateEntrance: boolean
+function OfflineNotice({ garage }: { garage: GarageData }) {
+  if (!garage.offline) return null
+  return <p className="home-note offline-notice" role="status">Offline · Showing saved data
+    {' '}<time dateTime={new Date(garage.savedAt).toISOString()}>· {new Date(garage.savedAt).toLocaleString()}</time></p>
+}
+
+function VehicleData({ garage, vehicle, active, search, scrollPositions, animateEntrance, offlineEnabled }: {
+  garage: GarageData, vehicle: Vehicle, active?: string, search: string, scrollPositions: Map<string, number>,
+  animateEntrance: boolean, offlineEnabled: boolean
+}) {
+  const history = useExpenseHistory(vehicle.id, garage)
+  const maintenance = useMaintenance(garage, vehicle.id, history.refresh)
+  const wasOffline = useRef(garage.offline)
+  const refreshHistory = history.refresh
+  const refreshReminders = maintenance.refresh
+  useEffect(() => {
+    if (wasOffline.current && !garage.offline) {
+      refreshHistory()
+      void refreshReminders()
+    }
+    wasOffline.current = garage.offline
+  }, [garage.offline, refreshHistory, refreshReminders])
+  const entries = useOfflineEntries(garage, vehicle.id, !garage.offline, kind => {
+    if (kind === 'expenses') history.refresh()
+    else void maintenance.refresh()
+  })
+  if (!active) return null
+  return <VehicleScreens garage={garage} vehicle={vehicle} active={active} search={search}
+    scrollPositions={scrollPositions} animateEntrance={animateEntrance} history={history} maintenance={maintenance}
+    entries={entries} offlineEnabled={offlineEnabled}/>
+}
+
+function VehicleScreens({ garage, vehicle, active, search, scrollPositions, animateEntrance, history, maintenance, entries, offlineEnabled }: {
+  garage: GarageData, vehicle: Vehicle, active: string, search: string, scrollPositions: Map<string, number>,
+  animateEntrance: boolean, history: ReturnType<typeof useExpenseHistory>, maintenance: ReturnType<typeof useMaintenance>,
+  entries: OfflineEntries, offlineEnabled: boolean
 }) {
   const { pathname, key } = useLocation()
-  const history = useExpenseHistory(vehicle.id)
-  const maintenance = useMaintenance(scope, vehicle.id, history.refresh)
   const [addingReminder, setAddingReminder] = useState<string | null>(null)
   const hasCurrentServices = !history.loading && !history.error && history.history && !history.history.missing.includes('Service')
   const localServices = maintenance.work.filter(item => item.service && (item.phase !== 'done' || !hasCurrentServices))
@@ -217,7 +250,9 @@ function VehicleScreens({ vehicle, scope, active, search, scrollPositions, anima
       animateEntrance={animateEntrance}
       headerContent={active === 'home' ? <HomeVehicleHeader vehicle={vehicle} mileage={overview?.mileage ?? null} loading={!history.history && history.loading}/> : undefined}
       addReminder={active === 'maintenance' ? () => setAddingReminder(key) : undefined}
-      refreshExpenses={history.refresh}>
+      refreshExpenses={history.refresh}
+      enqueueExpense={offlineEnabled ? body => entries.enqueue({ kind: 'expenses', body }) : undefined}>
+      <OfflineNotice garage={garage}/>
       {showHome && <div className="vehicle-tab" hidden={active !== 'home'}>
         <Home vehicle={vehicle} expenses={history} reminders={maintenance} overview={overview} today={today}/>
       </div>}
@@ -230,11 +265,13 @@ function VehicleScreens({ vehicle, scope, active, search, scrollPositions, anima
               }
             }}>Delete unsent service · {item.service!.description}</button>)}
         </div>}
+        <OfflineActivity data={entries} kind="expenses"/>
         <Expenses vehicle={vehicle} expenses={shownHistory} search={active === 'expenses' ? search : expensesSearch}/>
       </div>}
       {(visitedMaintenance || active === 'maintenance') && <div className="vehicle-tab" hidden={active !== 'maintenance'}>
         <Maintenance vehicle={vehicle} data={maintenance} active={active === 'maintenance'} add={addingReminder === key}
-          closeAdd={() => setAddingReminder(null)}/>
+          closeAdd={() => setAddingReminder(null)} enqueue={offlineEnabled ? entries.enqueue : undefined}
+          offlineActivity={<OfflineActivity data={entries} kind="reminders"/>}/>
       </div>}
       {(visitedStats || active === 'stats') && <div className="vehicle-tab" hidden={active !== 'stats'}>
         <Statistics vehicle={vehicle} expenses={history}/>
@@ -257,23 +294,37 @@ function App() {
   const scrollPositions = useRef(new Map<string, number>())
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt(value => value + 1), [])
+  const offline = useOfflineAccess(garage, retry)
+  const offlineEnabled = offline.ready
+  const canLoadOffline = useRef(offlineEnabled)
+  canLoadOffline.current = offlineEnabled
   useEffect(() => {
     const controller = new AbortController()
+    let reconnect: number | undefined
     fetchVehicles(controller.signal).then(rows => {
-      if (!controller.signal.aborted) setGarage(rows)
+      if (controller.signal.aborted) return
+      setGarage(rows)
+      if (rows.offline && !document.hidden) reconnect = window.setTimeout(retry, 3000)
     }).catch(cause => {
       if (!controller.signal.aborted) {
         setGarage(null)
         setError(cause instanceof Error ? cause.message : 'Could not load the garage.')
       }
     })
-    const reconnect = () => setAttempt(value => value + 1)
-    window.addEventListener('online', reconnect)
+    window.addEventListener('online', retry)
+    const disconnected = () => { if (canLoadOffline.current) retry() }
+    window.addEventListener('offline', disconnected)
+    const onVisible = () => { if (!document.hidden && (navigator.onLine || canLoadOffline.current)) retry() }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       controller.abort()
-      window.removeEventListener('online', reconnect)
+      clearTimeout(reconnect)
+      window.removeEventListener('online', retry)
+      window.removeEventListener('offline', disconnected)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [attempt])
+  }, [attempt, retry])
   useLayoutEffect(() => {
     const previous = history.scrollRestoration
     history.scrollRestoration = 'manual'
@@ -282,12 +333,19 @@ function App() {
   const vehicle = vehicles && match ? vehicles.find(v => v.id === Number(match[1])) : null
   usePageScroll(scrollPositions.current, vehicle ? null : match ? location.pathname : '/', Boolean(vehicles))
 
-  if (vehicles && match) {
-    if (!vehicle) return <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>
-    return <VehicleScreens key={garage!.scope + ":" + vehicle.id} scope={garage!.scope} vehicle={vehicle} active={match[2]} search={location.search}
-      scrollPositions={scrollPositions.current} animateEntrance={animateEntrance}/>
+  if (garage) {
+    const managedVehicles = offlineEnabled ? garage.vehicles : vehicle ? [vehicle] : []
+    return <>
+      {!match && <><Brand/><Garage vehicles={garage.vehicles} showSold={showSold} selectSold={selectSold}
+        animateEntrance={animateEntrance} offlineStatus={offline.supported && garage.account &&
+          (garage.offline ? <OfflineNotice garage={garage}/> :
+            <p className="home-note" role="status">{offlineEnabled ? 'Ready for offline use' : 'Saving vehicle data for offline use…'}</p>)}/></>}
+      {match && !vehicle && <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>}
+      {managedVehicles.map(row => <VehicleData key={garage.account + ':' + garage.scope + ':' + row.id} garage={garage}
+        vehicle={row} offlineEnabled={offlineEnabled} active={row.id === vehicle?.id ? match?.[2] : undefined}
+        search={location.search} scrollPositions={scrollPositions.current} animateEntrance={animateEntrance}/>)}
+    </>
   }
-  if (vehicles) return <><Brand/><Garage vehicles={vehicles} showSold={showSold} selectSold={selectSold} animateEntrance={animateEntrance}/></>
   return <><Brand/><main className="garage"><h1>My vehicles</h1>{error ? <>
     <p role="alert">{error}</p>
     <button onClick={() => { setError(''); setAttempt(attempt + 1) }}>Retry</button>
@@ -295,7 +353,3 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<BrowserRouter><App/></BrowserRouter>)
-
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('/maintenance-worker.js').catch(() => {})
-}

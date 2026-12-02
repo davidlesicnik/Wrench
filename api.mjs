@@ -24,6 +24,15 @@ function resolvePhoto(location) {
 }
 
 export async function serveApi(req, res) {
+  res.setHeader('X-Wrench-Garage', scope)
+  const account = res.getHeader('X-Wrench-Account')
+  const expectedAccount = req.headers['x-wrench-account']
+  const expectedGarage = req.headers['x-wrench-garage']
+  if ((expectedAccount !== undefined && expectedAccount !== account) ||
+      (expectedGarage !== undefined && expectedGarage !== scope)) {
+    return res.writeHead(412).end()
+  }
+  if (req.url === '/api/session' && req.method === 'GET') return res.writeHead(204).end()
   const match = /^\/api\/vehicles\/([1-9]\d*)\/expenses$/.exec(req.url)
   if (match) return expenses(req, res, match[1], base, apiKey)
   const maintenanceRoute = /^\/api\/vehicles\/([1-9]\d*)\/(reminders|odometer|maintenance-service)(?:\/([1-9]\d*))?$/.exec(req.url)
@@ -45,7 +54,6 @@ export async function serveApi(req, res) {
     return
   }
   if (req.url === '/api/vehicles') {
-    res.setHeader('X-Wrench-Garage', scope)
     try {
       const upstream = await requestUpstream(endpoint, {
         headers: { 'x-api-key': apiKey }

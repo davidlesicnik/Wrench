@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { vehicleRequest, ownerHeaders, type Owner } from './offlineAccess'
 
 export const types = ['Fuel', 'Service', 'Repair', 'Upgrade', 'Tax']
 type Expense = {
@@ -48,28 +49,28 @@ export function expenseUrl(vehicleId: number) {
   return `/api/vehicles/${vehicleId}/expenses`
 }
 
-export function useExpenseHistory(vehicleId: number) {
+export function useExpenseHistory(vehicleId: number, { account, scope }: Owner) {
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
   const [attempt, setAttempt] = useState(0)
-  function refresh() {
+  const refresh = useCallback(() => {
     setLoading(true)
     setError(false)
     setAttempt(value => value + 1)
-  }
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     async function load() {
       try {
-        const response = await fetch(expenseUrl(vehicleId), { signal: controller.signal })
+        const response = await vehicleRequest(expenseUrl(vehicleId), { signal: controller.signal, headers: ownerHeaders({ account, scope }) })
         if (!response.ok) throw new Error()
         const { rows, missing }: { rows: Expense[], missing: string[] } = await response.json()
         const expenses = rows.map(row => ({
           ...row, calendarDate: calendarDate(row.date), cents: Number(decimal.format(Number(row.cost)).replace('.', ''))
         })).sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
-        if (!controller.signal.aborted) setHistory({ rows: expenses, missing })
+        if (!controller.signal.aborted) { setHistory({ rows: expenses, missing }); setError(false) }
       } catch {
         if (!controller.signal.aborted) setError(true)
       } finally {
@@ -77,8 +78,13 @@ export function useExpenseHistory(vehicleId: number) {
       }
     }
     void load()
-    return () => controller.abort()
-  }, [vehicleId, attempt])
+    const reconnect = () => setAttempt(value => value + 1)
+    window.addEventListener('online', reconnect)
+    return () => {
+      controller.abort()
+      window.removeEventListener('online', reconnect)
+    }
+  }, [vehicleId, account, scope, attempt])
 
   return { history, error, refresh, loading }
 }

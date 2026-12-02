@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { calendarDate } from './expenseHistory'
-import { save, stored } from './maintenanceStorage'
+import { moveRecords, save, stored } from './maintenanceStorage'
+import { vehicleRequest, ownerHeaders, savedAt, type Owner } from './offlineAccess'
 import { parseReminders, type Reminder, type ReminderValues } from './reminders'
 
 export type Service = { date: string, odometer: string, description: string, cost: string, notes: string }
@@ -44,28 +45,32 @@ export function workStatus(work: Work) {
   }
 }
 
-export function useMaintenance(scope: string, vehicle: number, refreshExpenses: () => void) {
-  const key = `${scope}:${vehicle}`
+export function useMaintenance({ account, scope }: Owner, vehicle: number, refreshExpenses: () => void) {
+  const legacyKey = `maintenance:${scope}:${vehicle}`
+  const key = account ? `${account}:${scope}:${vehicle}` : `${scope}:${vehicle}`
   const queueKey = 'maintenance:' + key
   const snapshotKey = 'reminders:' + key
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [work, setWork] = useState<Work[]>([])
+  const [legacyCount, setLegacyCount] = useState(0)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const channel = useRef<BroadcastChannel>(null)
   const refreshExpenseRef = useRef(refreshExpenses)
   refreshExpenseRef.current = refreshExpenses
 
-  const request = useCallback(async (path: string, method = 'GET', body?: unknown) => {
-    const response = await fetch(`/api/vehicles/${vehicle}/${path}`, {
-      method, headers: { 'X-Wrench-Garage': scope, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'
+  const fetchRecords = useCallback(async (path: string, method = 'GET', body?: unknown) => {
+    const response = await vehicleRequest(`/api/vehicles/${vehicle}/${path}`, {
+      method, headers: { ...ownerHeaders({ account, scope }), 'X-Wrench-Garage': scope, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body)
     })
     const data = await response.json().catch(() => undefined)
     if (!response.ok) throw new RequestError(response.status, data ?? {})
     if (data === undefined) throw new Error('Could not read the LubeLogger response.')
-    return data
-  }, [scope, vehicle])
+    return { data, savedAt: savedAt(response) }
+  }, [account, scope, vehicle])
+  const request = useCallback(async (path: string, method?: string, body?: unknown) =>
+    (await fetchRecords(path, method, body)).data, [fetchRecords])
 
   const persist = useCallback(async (next: Work[]) => {
     await save(queueKey, next)
@@ -95,7 +100,13 @@ export function useMaintenance(scope: string, vehicle: number, refreshExpenses: 
           return item
         })
         // Verify the live garage before dispatching anything from the local queue.
-        const rows = parseReminders(await request('reminders'), vehicle)
+        const result = await fetchRecords('reminders')
+        const rows = parseReminders(result.data, vehicle)
+        if (result.savedAt) {
+          setSnapshot({ rows, fetchedAt: result.savedAt })
+          setError('')
+          return
+        }
         const pending = await stored<Work[]>(queueKey).catch(() => undefined) ?? []
         let changed = false
         for (const candidate of pending) {
@@ -147,7 +158,7 @@ export function useMaintenance(scope: string, vehicle: number, refreshExpenses: 
     } catch (cause) {
       setError(cause instanceof RequestError ? cause.message : 'Could not load reminders.')
     } finally { setLoading(false) }
-  }, [persist, queueKey, request, scope, snapshotKey, vehicle])
+  }, [fetchRecords, persist, queueKey, request, scope, snapshotKey, vehicle])
 
   useEffect(() => {
     let active = true
@@ -162,6 +173,9 @@ export function useMaintenance(scope: string, vehicle: number, refreshExpenses: 
       if (event.data === 'service') refreshExpenseRef.current()
     }
     loadCache()
+    if (account) void stored<Work[]>(legacyKey).then(rows => {
+      if (active) setLegacyCount(rows?.filter(row => row.phase !== 'done').length ?? 0)
+    }).catch(() => {})
     void refresh()
     const resume = () => { if (document.visibilityState === 'visible') void refresh() }
     document.addEventListener('visibilitychange', resume)
@@ -173,7 +187,14 @@ export function useMaintenance(scope: string, vehicle: number, refreshExpenses: 
       document.removeEventListener('visibilitychange', resume)
       window.removeEventListener('online', resume)
     }
-  }, [queueKey, snapshotKey, refresh])
+  }, [account, legacyKey, queueKey, snapshotKey, refresh])
+
+  const pending = work.some(entry => ['queued', 'applying', 'uploading'].includes(entry.phase))
+  useEffect(() => {
+    if (!pending) return
+    const retry = window.setInterval(() => { if (!document.hidden && navigator.onLine) void refresh() }, 5000)
+    return () => clearInterval(retry)
+  }, [pending, refresh])
 
   async function mutate(edit: (items: Work[]) => Work[]) {
     if (!navigator.locks) throw new Error('Open Wrench over HTTPS to save maintenance on this device.')
@@ -228,6 +249,25 @@ export function useMaintenance(scope: string, vehicle: number, refreshExpenses: 
       cents(row.cost) === cents(service.cost))
   }
 
-  return { snapshot, work, error, loading, refresh, request, enqueue, cancel, resolve, matches }
+  async function importLegacy() {
+    const session = await fetch('/api/session', { headers: ownerHeaders({ account, scope }) }).catch(() => null)
+    if (!session?.ok) throw new Error('Sign in online before importing older changes.')
+    function prepare(item: Work): Work | undefined {
+      if (item.phase === 'done') return
+      if (item.phase === 'uploading') return { ...item, phase: 'review' }
+      if (item.phase === 'queued' || item.phase === 'applying') {
+        return { ...item, phase: item.service && !item.serviceId ? 'service-paused' : 'paused' }
+      }
+      return item
+    }
+    await navigator.locks.request(legacyKey + ':sync', () =>
+      navigator.locks.request(legacyKey, () => navigator.locks.request(queueKey,
+        () => moveRecords<Work>(legacyKey, queueKey, prepare))))
+    setLegacyCount(0)
+    setWork(await stored<Work[]>(queueKey) ?? [])
+    channel.current?.postMessage('queue')
+  }
+
+  return { snapshot, work, legacyCount, importLegacy, error, loading, refresh, request, enqueue, cancel, resolve, matches }
 }
 export type MaintenanceData = ReturnType<typeof useMaintenance>
