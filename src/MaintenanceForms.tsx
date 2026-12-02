@@ -41,7 +41,8 @@ export function MaintenanceSheet({ title, children, close, canDismiss }: {
 
 const metrics = ['Odometer', 'Date', 'Both'] as const
 
-export function ReminderEditor({ initial, mode, unit, data, close, saved, onSaved }: {
+export function ReminderEditor({ initial, mode, unit, data, close, saved, onSaved, local = false }: {
+  local?: boolean
   initial: ReminderValues, mode: 'add' | 'edit' | 'schedule', unit: string, data: MaintenanceData,
   close: () => void, saved: (target: ReminderValues) => Promise<void>, onSaved?: (target: ReminderValues) => void
 }) {
@@ -93,7 +94,7 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved, onSave
   async function submit(event: FormEvent, finish: FinishSheet) {
     event.preventDefault()
     if (saving.current || !valid || uncertain) return
-    if (mode === 'add' && !navigator.onLine) {
+    if (mode === 'add' && !local && !navigator.onLine) {
       setError('Connect to LubeLogger before creating a reminder.')
       return
     }
@@ -108,7 +109,7 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved, onSave
       finish(onSaved ? () => onSaved(target) : undefined)
     } catch (cause) {
       const status = (cause as { status?: number }).status
-      if (mode === 'add' && (!status || status >= 500)) {
+      if (mode === 'add' && !local && (!status || status >= 500)) {
         setUncertain(true)
         setError('Could not confirm the save. Check the calendar before adding it again.')
       } else setError(cause instanceof Error ? cause.message : 'Could not save the reminder.')
@@ -161,7 +162,7 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved, onSave
         </details>}
       </fieldset>
       {uncertain ? <button type="button" onClick={() => { void data.refresh(); finish() }}>Check calendar</button>
-        : <button disabled={!valid || busy}>{busy ? 'Saving…' : mode === 'add' ? 'Save reminder' : 'Save on this device'}</button>}
+        : <button disabled={!valid || busy}>{busy ? 'Saving…' : mode === 'add' && !local ? 'Save reminder' : 'Save on this device'}</button>}
     </form>}
   </MaintenanceSheet>
 }

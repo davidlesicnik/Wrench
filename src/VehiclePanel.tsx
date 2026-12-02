@@ -4,13 +4,15 @@ import { ExpenseForm } from './ExpenseForm'
 import { Icon } from './Icon'
 import { playHaptic } from './haptics'
 import { expenseUrl } from './expenseHistory'
+import type { ExpenseInput } from './offlineEntries'
 import type { Vehicle } from './vehicles'
 
-export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, headerContent, animateEntrance, children }: {
+export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, headerContent, enqueueExpense, animateEntrance, children }: {
   title: string
   vehicle: Vehicle
   refreshExpenses: () => void
   addReminder?: () => void
+  enqueueExpense?: (body: ExpenseInput) => Promise<void>
   headerContent?: ReactNode
   animateEntrance: boolean
   children: ReactNode
@@ -85,9 +87,9 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, hea
     <div className="panel-heading" ref={heading}>
       {headerContent ?? <><h1>{title}</h1><p>{vehicle.year} {vehicle.make} {vehicle.model}</p></>}
     </div>
-    {saved && <p className="panel-save-status" role="status">Expense saved.</p>}
+    {saved && <p className="panel-save-status" role="status">{enqueueExpense ? "Expense saved on this device." : "Expense saved."}</p>}
     {children}
-    {editor && <ExpenseForm url={expenseUrl(vehicle.id)}
+    {editor && <ExpenseForm url={expenseUrl(vehicle.id)} enqueue={enqueueExpense}
       close={() => finishEditing(editor, false)} saved={() => finishEditing(editor, true)}/>}
   </main>
 }

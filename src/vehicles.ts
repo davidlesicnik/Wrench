@@ -1,3 +1,4 @@
+import { vehicleRequest, savedAt, type Owner } from './offlineAccess'
 import { save, stored } from './maintenanceStorage'
 export interface Vehicle {
   photoUrl?: string | null
@@ -31,25 +32,28 @@ function isVehicle(value: unknown): value is Vehicle {
     && (v.isElectric == null || typeof v.isElectric === 'boolean')
 }
 
-type Garage = { vehicles: Vehicle[], scope: string }
+export type Garage = Owner & { vehicles: Vehicle[], offline: boolean, savedAt: number }
 
 export async function fetchVehicles(signal: AbortSignal): Promise<Garage> {
-  const response = await fetch('/api/vehicles', { signal, cache: 'no-store' }).catch(() => null)
+  const response = await vehicleRequest('/api/vehicles', { signal }).catch(() => null)
   if (!response) throw new Error('Could not reach Wrench. Check your connection and retry.')
   if (response.headers.has('X-Wrench-Auth')) {
     throw new Error(response.status === 401 ? 'Your session expired. Reload Wrench to sign in.'
       : response.status === 403 ? 'Your account does not have access to this garage.' : 'Authelia is unavailable. Try again.')
   }
-  const scope = response.headers.get('X-Wrench-Garage')
+  const scope = response.headers.get('X-Wrench-Garage') ?? ''
+  const account = response.headers.get('X-Wrench-Account') ?? ''
+  const key = 'garage:' + account
   if (response.status >= 500 && scope) {
-    const garage = await stored<Garage>('garage').catch(() => undefined)
-    if (garage?.scope === scope) return garage
+    const garage = await stored<Garage>(key).catch(() => undefined)
+    if (garage?.scope === scope) return { ...garage, offline: false }
   }
   if ([401, 403].includes(response.status)) throw new Error('Access denied. Check the LubeLogger API key configured in Compose.')
   if (!response.ok) throw new Error('Could not load vehicles. Check the LubeLogger URL and connectivity from the container.')
   const vehicles: unknown = await response.json().catch(() => null)
   if (!Array.isArray(vehicles) || !vehicles.every(isVehicle)) throw new Error('Unexpected vehicle list. Check the LubeLogger URL in Compose.')
-  const garage = { vehicles, scope: scope ?? '' }
-  if (garage.scope && !signal.aborted) await save('garage', garage).catch(() => {})
+  const offline = response.headers.has('X-Wrench-Offline')
+  const garage = { vehicles, scope, account, offline, savedAt: savedAt(response) || Date.now() }
+  if (scope && !offline && !signal.aborted) await save(key, garage).catch(() => {})
   return garage
 }

@@ -33,6 +33,12 @@ With Node 22.12+ and the LubeLogger URL and key set in `.env`, run `npm ci` and 
 
 Open a vehicle and select **Maintenance**. An Editor key can create and update reminders and record services. Permanent removal requires delete permission. If LubeLogger uses a decimal comma, set `LUBELOGGER_DECIMAL_SEPARATOR=,` for linked service costs.
 
-Opening or reloading Wrench requires an online SSO check. Keep an authenticated vehicle page open to work with its cached reminders while offline. Edits, reschedules, removals, and linked services can then be saved offline. Reopen Wrench when connected to sync pending work. Creating a new reminder requires a connection.
+## Offline use
+
+Sign in over HTTPS, open **My vehicles**, and select **Enable offline access** on a trusted browser profile. Once Wrench shows **Ready for offline use**, you can close and reopen the app without a connection. The download includes the garage, expense history for Home, Expenses and Stats, and maintenance reminders.
+
+Expenses, new reminders, and maintenance changes are saved on this device. Wrench syncs them when it is open and Authelia can verify your sign-in. If an upload could have reached LubeLogger before the connection dropped, check LubeLogger before retrying it.
+
+Offline access expires seven days after the last successful online garage check. An online sign-in denial removes the downloads. **Remove offline downloads** also removes the cached copies and keeps queued changes on the device. Clearing the browser's site data removes those queued changes too. If Maintenance shows **Import older changes**, import them only if they belong to you.
 
 [Garage contract](docs/garage-contract.md) · [Migration plan](docs/superpowers/plans/2026-11-29-wrench-pwa.md)

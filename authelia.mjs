@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 function configuredOrigin(name) {
   const url = new URL(process.env[name])
   const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost'
@@ -39,7 +41,12 @@ export async function authorize(req, res) {
     if (cookies.length) res.setHeader('Set-Cookie', cookies)
     if (response.status === 200) {
       const groups = response.headers.get('Remote-Groups')?.split(',').map(value => value.trim())
-      if (response.headers.get('Remote-User') && groups?.includes(group)) return true
+      const user = response.headers.get('Remote-User')
+      if (user && groups?.includes(group)) {
+        const account = createHash('sha256').update(JSON.stringify([portal, user])).digest('hex')
+        res.setHeader('X-Wrench-Account', account)
+        return true
+      }
       res.writeHead(403, { 'X-Wrench-Auth': 'required' }).end()
     } else if (response.status === 401 && read && req.headers.accept?.includes('text/html') && !target.pathname.startsWith('/api/')) {
       const login = new URL(portal)

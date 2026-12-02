@@ -90,4 +90,4 @@ createServer(async (req, res) => {
   }
   if (req.url !== '/prefix/api/vehicles' || req.method !== 'GET') return res.writeHead(404).end()
   res.end(await readFile(new URL('garage.json', fixtures)))
-}).listen(4192, '127.0.0.1')
+}).listen(Number(process.env.WRENCH_TEST_UPSTREAM_PORT ?? 4192), '127.0.0.1')

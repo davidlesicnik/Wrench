@@ -2,13 +2,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { todayDate, types } from './expenseHistory'
 import { playHaptic } from './haptics'
 import { Switch } from './Switch'
+import type { ExpenseInput } from './offlineEntries'
 import { usePanelSheet } from './usePanelSheet'
 
 function formValues(form: HTMLFormElement) {
   return JSON.stringify(Array.from(new FormData(form)))
 }
 
-export function ExpenseForm({ url, close, saved, linked }: {
+export function ExpenseForm({ url, close, saved, linked, enqueue }: {
+  enqueue?: (body: ExpenseInput) => Promise<void>
   url?: string, close: () => void, saved: () => void,
   linked?: { description: string, fields: ReactNode, submit: (form: FormData) => Promise<void> }
 }) {
@@ -104,6 +106,7 @@ export function ExpenseForm({ url, close, saved, linked }: {
     setError('')
     try {
       if (linked) { await linked.submit(data); dismiss(saved, true); return }
+      if (enqueue) { await enqueue(body); dismiss(saved, true); return }
       const response = await fetch(url!, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       if (response.ok) { dismiss(saved, true); return }
       if ([401, 403].includes(response.status)) {
@@ -116,7 +119,7 @@ export function ExpenseForm({ url, close, saved, linked }: {
       }
       throw new Error()
     } catch (cause) {
-      if (linked) { reportSaveProblem(cause instanceof Error ? cause.message : 'Could not save on this device.'); return }
+      if (linked || enqueue) { reportSaveProblem(cause instanceof Error ? cause.message : 'Could not save on this device.'); return }
       setUncertain(true)
       reportSaveProblem('Save could not be confirmed. Check the expense list before entering it again.', 'warning')
     } finally {
@@ -136,7 +139,7 @@ export function ExpenseForm({ url, close, saved, linked }: {
     <header className="editor-bar sheet-swipe-area" {...swipe}>
       <button className="secondary" type="button" autoFocus disabled={busy} onClick={() => requestDismiss()}>{uncertain ? 'Close' : 'Cancel'}</button>
       <h2 id="expense-title">{linked ? "Record service" : "Add expense"}</h2>
-      <button aria-label={linked ? "Save on this device" : "Save expense"} disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
+      <button aria-label={linked || enqueue ? "Save on this device" : "Save expense"} disabled={busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
     </header>
     {error && <p className="editor-error" role="alert">{error}</p>}
     <div className="editor-fields">
