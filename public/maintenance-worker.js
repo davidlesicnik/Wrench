@@ -118,14 +118,24 @@ async function handleFetch(request, path, navigation) {
         if (access && access.account !== response.headers.get('X-Wrench-Account')) await revokeAccess()
       })
     } else if (owner && (liveOnly || path === garagePath || vehicleData.test(path))) {
-      await changeAccess(async () => {
+      const ready = await changeAccess(async () => {
         const access = await readAccess()
-        if (!access) return
-        if (!sameOwner(access, owner)) return revokeAccess()
-        if (liveOnly || !response.ok) return
+        if (!access) return false
+        if (!sameOwner(access, owner)) {
+          await revokeAccess()
+          return false
+        }
+        if (liveOnly || !response.ok) return false
         await saveData(access, path, response)
-        if (path === garagePath && access.ready) await storeAccess({ ...access, expires: Date.now() + accessDuration })
+        if (path !== garagePath || !access.ready) return false
+        await storeAccess({ ...access, expires: Date.now() + accessDuration })
+        return true
       })
+      if (ready) {
+        const headers = new Headers(response.headers)
+        headers.set('X-Wrench-Offline-Ready', '1')
+        return new Response(response.body, { status: response.status, headers })
+      }
     }
   } catch {
     // A storage failure must not block a live request.
@@ -143,10 +153,11 @@ self.addEventListener('fetch', event => {
   event.respondWith(handleFetch(request, path, navigation))
 })
 
-async function downloadGarage() {
-  const response = await fetch(garagePath, { cache: 'no-store', redirect: 'error' })
+async function downloadGarage(expected) {
+  const headers = { 'X-Wrench-Account': expected.account, 'X-Wrench-Garage': expected.garage }
+  const response = await fetch(garagePath, { headers, cache: 'no-store', redirect: 'error' })
   const owner = identity(response)
-  if (!response.ok || !owner) throw new Error('Sign in online to set up offline access.')
+  if (!response.ok || !sameOwner(owner, expected)) throw new Error('Sign in online to set up offline access.')
   const vehicles = await response.clone().json()
   const access = await changeAccess(async () => {
     const current = await readAccess()
@@ -165,7 +176,7 @@ async function downloadGarage() {
     if (vehicle.photoUrl) resources.push('photo')
     await Promise.all(resources.map(async resource => {
       const path = base + '/' + resource
-      const result = await fetch(path, { cache: 'no-store', redirect: 'error' }).catch(() => null)
+      const result = await fetch(path, { headers, cache: 'no-store', redirect: 'error' }).catch(() => null)
       if (!result?.ok || !sameOwner(access, identity(result))) {
         if (resource === 'expenses' || resource === 'reminders') throw new Error('Some vehicle records could not be saved. Try again online.')
         return
@@ -182,15 +193,30 @@ async function downloadGarage() {
   })
 }
 
+let downloading
+async function prepareOffline(owner) {
+  if (downloading) {
+    await downloading
+  } else {
+    downloading = (async () => {
+      const current = await readAccess()
+      if (!sameOwner(current, owner) || !current.ready || current.expires <= Date.now()) {
+        await downloadGarage(owner)
+      }
+    })()
+    try { await downloading } finally { downloading = undefined }
+  }
+  const current = await readAccess()
+  return sameOwner(current, owner) && current.ready && current.expires > Date.now()
+}
+
 self.addEventListener('message', event => {
   const reply = event.ports[0]
-  if (!reply) return
-  const task = async () => {
-    if (event.data === 'enable-offline') await downloadGarage()
-    if (event.data === 'clear-offline') await changeAccess(revokeAccess)
-    const access = await readAccess()
-    const enabled = Boolean(access?.ready && access.expires > Date.now())
-    reply.postMessage({ enabled, owner: enabled ? access : null })
-  }
-  event.waitUntil(task().catch(error => reply.postMessage({ error: error.message })))
+  if (!reply || event.data?.type !== 'prepare-offline') return
+  const { account, garage } = event.data
+  if (typeof account !== 'string' || typeof garage !== 'string') return
+  event.waitUntil(prepareOffline({ account, garage }).then(
+    ready => reply.postMessage({ ready }),
+    () => reply.postMessage({ ready: false })
+  ))
 })

@@ -32,7 +32,7 @@ function isVehicle(value: unknown): value is Vehicle {
     && (v.isElectric == null || typeof v.isElectric === 'boolean')
 }
 
-export type Garage = Owner & { vehicles: Vehicle[], offline: boolean, savedAt: number }
+export type Garage = Owner & { vehicles: Vehicle[], offline: boolean, offlineReady: boolean, savedAt: number }
 
 export async function fetchVehicles(signal: AbortSignal): Promise<Garage> {
   const response = await vehicleRequest('/api/vehicles', { signal }).catch(() => null)
@@ -46,14 +46,15 @@ export async function fetchVehicles(signal: AbortSignal): Promise<Garage> {
   const key = 'garage:' + account
   if (response.status >= 500 && scope) {
     const garage = await stored<Garage>(key).catch(() => undefined)
-    if (garage?.scope === scope) return { ...garage, offline: false }
+    if (garage?.scope === scope) return { ...garage, offline: false, offlineReady: false }
   }
   if ([401, 403].includes(response.status)) throw new Error('Access denied. Check the LubeLogger API key configured in Compose.')
   if (!response.ok) throw new Error('Could not load vehicles. Check the LubeLogger URL and connectivity from the container.')
   const vehicles: unknown = await response.json().catch(() => null)
   if (!Array.isArray(vehicles) || !vehicles.every(isVehicle)) throw new Error('Unexpected vehicle list. Check the LubeLogger URL in Compose.')
   const offline = response.headers.has('X-Wrench-Offline')
-  const garage = { vehicles, scope, account, offline, savedAt: savedAt(response) || Date.now() }
+  const offlineReady = response.headers.has('X-Wrench-Offline-Ready')
+  const garage = { vehicles, scope, account, offline, offlineReady, savedAt: savedAt(response) || Date.now() }
   if (scope && !offline && !signal.aborted) await save(key, garage).catch(() => {})
   return garage
 }

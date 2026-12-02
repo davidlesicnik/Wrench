@@ -35,10 +35,10 @@ Open a vehicle and select **Maintenance**. An Editor key can create and update r
 
 ## Offline use
 
-Sign in over HTTPS, open **My vehicles**, and select **Enable offline access** on a trusted browser profile. Once Wrench shows **Ready for offline use**, you can close and reopen the app without a connection. The download includes the garage, expense history for Home, Expenses and Stats, and maintenance reminders.
+After you sign in over HTTPS, Wrench automatically saves vehicle data to this browser profile. Once **My vehicles** shows **Ready for offline use**, you can close and reopen the app without a connection. The download includes the garage, expense history for Home, Expenses and Stats, and maintenance reminders.
 
 Expenses, new reminders, and maintenance changes are saved on this device. Wrench syncs them when it is open and Authelia can verify your sign-in. If an upload could have reached LubeLogger before the connection dropped, check LubeLogger before retrying it.
 
-Offline access expires seven days after the last successful online garage check. An online sign-in denial removes the downloads. **Remove offline downloads** also removes the cached copies and keeps queued changes on the device. Clearing the browser's site data removes those queued changes too. If Maintenance shows **Import older changes**, import them only if they belong to you.
+Offline access expires seven days after the last successful online garage check. An online sign-in denial removes the downloads. Clearing the browser’s site data removes both the downloads and any changes still waiting to sync. If Maintenance shows **Import older changes**, import them only if they belong to you.
 
 [Garage contract](docs/garage-contract.md) · [Migration plan](docs/superpowers/plans/2026-11-29-wrench-pwa.md)

@@ -31,7 +31,10 @@ test('queues offline and reconciles a committed service whose response was lost'
   const vehicle = testInfo.project.name === 'chromium' ? 8 : 9
   const path = `/api/vehicles/${vehicle}`
   const description = 'Maintenance recovery ' + testInfo.project.name
-  await page.goto(`/vehicles/${vehicle}/maintenance`)
+  await page.goto('/')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await page.getByRole('link', { name: new RegExp(vehicle === 8 ? 'Maintenance Chromium' : 'Maintenance WebKit') }).click()
+  await page.getByRole('link', { name: 'Maintenance', exact: true }).click()
   await page.getByRole('button', { name: 'Add reminder' }).click()
   const editor = page.getByRole('dialog', { name: 'New reminder' })
   await editor.getByRole('textbox', { name: 'Reminder', exact: true }).fill(description)
@@ -41,8 +44,8 @@ test('queues offline and reconciles a committed service whose response was lost'
   await editor.getByText('Notes and tags').click()
   await editor.getByRole('textbox', { name: 'Notes', exact: true }).fill('Preserve this note')
   await editor.getByRole('textbox', { name: /Tags/ }).fill('oil scheduled')
-  await editor.getByRole('button', { name: 'Save reminder' }).click()
-  await expect(page.getByText('Reminder added')).toBeVisible()
+  await editor.getByRole('button', { name: 'Save on this device' }).click()
+  await expect(page.getByText('Reminder saved on this device')).toBeVisible()
   await expect(page.getByRole('button', { name: new RegExp(description) })).toBeVisible()
   const remote = await (await request.get(path + '/reminders')).json()
   const original = remote.find((row: { description: string }) => row.description === description)
@@ -83,8 +86,8 @@ test('queues offline and reconciles a committed service whose response was lost'
   await page.getByLabel('Category').selectOption('Service')
   await expect(page.getByRole('button', { name: new RegExp(description) })).toBeVisible()
   const freshPage = await context.newPage()
-  await freshPage.goto(path.replace('/api', '') + '/maintenance').catch(() => {})
-  await expect(freshPage.getByRole('heading', { name: 'Maintenance', exact: true })).toHaveCount(0)
+  await freshPage.goto(path.replace('/api', '') + '/maintenance')
+  await expect(freshPage.getByRole('heading', { name: 'Maintenance', exact: true })).toBeVisible()
 })
 })
 

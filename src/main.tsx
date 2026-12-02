@@ -14,11 +14,10 @@ import { Statistics } from './Statistics'
 import { calendarDate, todayDate, types, useExpenseHistory } from './expenseHistory'
 import { VehiclePanel } from './VehiclePanel'
 import { Icon } from './Icon'
-import { hapticsEnabled, playHaptic, playSelectionTick, setHapticsEnabled } from './haptics'
+import { playHaptic, playSelectionTick } from './haptics'
 import { useOfflineAccess } from './offlineAccess'
 import { useOfflineEntries, type OfflineEntries } from './offlineEntries'
 import { OfflineActivity } from './OfflineActivity'
-import { Switch } from './Switch'
 import './theme.css'
 import './style.css'
 import './maintenance.css'
@@ -142,8 +141,8 @@ function Card({ vehicle: v }: { vehicle: Vehicle }) {
     <span className="chevron"><Icon name="chevron"/></span></Link></li>
 }
 
-function Garage({ vehicles, showSold, selectSold, animateEntrance, offlineSettings }: {
-  offlineSettings: ReactNode
+function Garage({ vehicles, showSold, selectSold, animateEntrance, offlineStatus }: {
+  offlineStatus: ReactNode
   vehicles: Vehicle[], showSold: boolean, selectSold: (value: boolean) => void, animateEntrance: boolean
 }) {
   const sold = vehicles.filter(v => v.soldDate?.trim())
@@ -157,10 +156,7 @@ function Garage({ vehicles, showSold, selectSold, animateEntrance, offlineSettin
       <ul className="garage-list" key={showSold ? 'sold' : 'owned'}>{(showSold && sold.length ? sold : owned).map(v => <Card key={v.id} vehicle={v}/>)}</ul>
       {!showSold && !owned.length && <p>No owned vehicles.</p>}
     </>}
-    {offlineSettings}
-    {typeof navigator.vibrate === 'function' && <div className="garage-preferences">
-      <Switch label="Haptic feedback" defaultChecked={hapticsEnabled()} onChange={setHapticsEnabled}/>
-    </div>}
+    {offlineStatus}
   </main>
 }
 
@@ -299,9 +295,8 @@ function App() {
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => setAttempt(value => value + 1), [])
-  const offline = useOfflineAccess(retry)
-  const offlineEnabled = Boolean(garage && (garage.offline ||
-    (offline.owner?.account === garage.account && offline.owner?.scope === garage.scope)))
+  const offline = useOfflineAccess(garage, retry)
+  const offlineEnabled = offline.ready
   const canLoadOffline = useRef(offlineEnabled)
   canLoadOffline.current = offlineEnabled
   useEffect(() => {
@@ -342,16 +337,9 @@ function App() {
     const managedVehicles = offlineEnabled ? garage.vehicles : vehicle ? [vehicle] : []
     return <>
       {!match && <><Brand/><Garage vehicles={garage.vehicles} showSold={showSold} selectSold={selectSold}
-        animateEntrance={animateEntrance} offlineSettings={offline.supported && garage.account && <section className="garage-preferences">
-          <OfflineNotice garage={garage}/>
-          {!garage.offline && <p className="home-note">{offlineEnabled ? 'Ready for offline use' :
-            'Save the garage and vehicle history to this browser for offline use.'}</p>}
-          <button className="secondary" disabled={offline.busy}
-            onClick={() => void offline.change(offlineEnabled ? 'clear-offline' : 'enable-offline')}>
-            {offline.busy ? 'Updating offline access…' : offlineEnabled ? 'Remove offline downloads' : 'Enable offline access'}
-          </button>
-          {offline.error && <p role="alert">{offline.error}</p>}
-        </section>}/></>}
+        animateEntrance={animateEntrance} offlineStatus={offline.supported && garage.account &&
+          (garage.offline ? <OfflineNotice garage={garage}/> :
+            <p className="home-note" role="status">{offlineEnabled ? 'Ready for offline use' : 'Saving vehicle data for offline use…'}</p>)}/></>}
       {match && !vehicle && <main><h1>Vehicle unavailable</h1><Link to="/">Back to garage</Link></main>}
       {managedVehicles.map(row => <VehicleData key={garage.account + ':' + garage.scope + ':' + row.id} garage={garage}
         vehicle={row} offlineEnabled={offlineEnabled} active={row.id === vehicle?.id ? match?.[2] : undefined}

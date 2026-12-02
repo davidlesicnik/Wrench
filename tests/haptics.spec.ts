@@ -11,7 +11,8 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('gives feedback on selection changes and remembers when haptics are off', async ({ page }) => {
+test('gives feedback on selection changes even with the legacy preference set to off', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('wrench.haptics', 'off'))
   await page.goto('/vehicles/7/home')
   const vibrations = () => page.evaluate(() => Reflect.get(window, 'vibrations'))
   await page.getByRole('link', { name: 'Home', exact: true }).click()
@@ -22,15 +23,7 @@ test('gives feedback on selection changes and remembers when haptics are off', a
   await expect.poll(vibrations).toEqual([8, 8])
 
   await page.getByRole('link', { name: 'My vehicles' }).click()
-  const setting = page.getByRole('switch', { name: 'Haptic feedback' })
-  await expect(setting).toBeChecked()
-  await setting.click()
-  await page.goto('/vehicles/7/home')
-  await page.getByRole('link', { name: 'Stats', exact: true }).click()
-  const mileage = page.getByRole('button', { name: 'Mileage', exact: true })
-  await mileage.click()
-  await expect(mileage).toHaveAttribute('aria-pressed', 'true')
-  expect(await vibrations()).toEqual([])
+  await expect(page.getByRole('switch', { name: 'Haptic feedback' })).toHaveCount(0)
 })
 
 test('distinguishes a rejected save from a successful save', async ({ page }) => {

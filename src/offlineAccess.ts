@@ -22,7 +22,7 @@ const supported = typeof window !== 'undefined' && import.meta.env.PROD
   && 'serviceWorker' in navigator && Boolean(navigator.locks)
 let registration: Promise<ServiceWorkerRegistration> | undefined
 
-async function offlineMessage(action: 'status' | 'enable-offline' | 'clear-offline') {
+async function prepareOffline(owner: Owner) {
   let worker = navigator.serviceWorker.controller
   if (!worker) {
     registration ??= navigator.serviceWorker.register('/maintenance-worker.js').catch(error => {
@@ -33,58 +33,65 @@ async function offlineMessage(action: 'status' | 'enable-offline' | 'clear-offli
     worker = (await navigator.serviceWorker.ready).active
   }
   if (!worker) throw new Error('Offline access is unavailable in this browser.')
-  return new Promise<Owner | null>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const channel = new MessageChannel()
     const timeout = window.setTimeout(() => {
       channel.port1.close()
-      reject(new Error('Offline setup took too long. Try again online.'))
+      reject(new Error('Offline setup took too long.'))
     }, 120_000)
     channel.port1.onmessage = ({ data }) => {
       clearTimeout(timeout)
       channel.port1.close()
-      if (data.error) reject(new Error(data.error))
-      else resolve(data.owner ? { account: data.owner.account, scope: data.owner.garage } : null)
+      if (data.ready) resolve()
+      else reject(new Error('Offline setup could not finish.'))
     }
-    worker.postMessage(action, [channel.port2])
+    worker.postMessage({ type: 'prepare-offline', account: owner.account, garage: owner.scope }, [channel.port2])
   })
 }
 
-export function useOfflineAccess(recheckGarage: () => void) {
+export function useOfflineAccess(garage: (Owner & { offline: boolean, offlineReady: boolean }) | null, recheckGarage: () => void) {
+  const account = garage?.account
+  const scope = garage?.scope
+  const readyFromGarage = garage?.offline || garage?.offlineReady
   const [owner, setOwner] = useState<Owner | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   useEffect(() => {
     if (!supported) return
-    let mounted = true
-    const read = () => { void offlineMessage('status').then(value => {
-      if (mounted) setOwner(value)
-    }).catch(() => {}) }
     const changed = (event: MessageEvent) => {
       if (event.data !== 'wrench-offline-access-changed') return
       setOwner(null)
       recheckGarage()
     }
-    read()
-    navigator.serviceWorker.addEventListener('controllerchange', read)
     navigator.serviceWorker.addEventListener('message', changed)
-    window.addEventListener('online', read)
-    return () => {
-      mounted = false
-      navigator.serviceWorker.removeEventListener('controllerchange', read)
-      navigator.serviceWorker.removeEventListener('message', changed)
-      window.removeEventListener('online', read)
-    }
+    return () => navigator.serviceWorker.removeEventListener('message', changed)
   }, [recheckGarage])
 
-  async function change(action: 'enable-offline' | 'clear-offline') {
-    setBusy(true)
-    setError('')
-    try {
-      setOwner(await offlineMessage(action))
-      recheckGarage()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not change offline access.')
-    } finally { setBusy(false) }
-  }
-  return { supported, owner, busy, error, change }
+  useEffect(() => {
+    if (!supported || !account || !scope || readyFromGarage) return
+    let mounted = true
+    let timer: number | undefined
+    let attempt = 0
+    const prepare = () => {
+      clearTimeout(timer)
+      if (!navigator.onLine || document.hidden) return
+      const started = ++attempt
+      void prepareOffline({ account, scope }).then(() => {
+        if (mounted && started === attempt) setOwner({ account, scope })
+      }).catch(() => {
+        if (mounted && started === attempt) timer = window.setTimeout(prepare, 5000)
+      })
+    }
+    prepare()
+    navigator.serviceWorker.addEventListener('controllerchange', prepare)
+    window.addEventListener('online', prepare)
+    document.addEventListener('visibilitychange', prepare)
+    return () => {
+      mounted = false
+      clearTimeout(timer)
+      navigator.serviceWorker.removeEventListener('controllerchange', prepare)
+      window.removeEventListener('online', prepare)
+      document.removeEventListener('visibilitychange', prepare)
+    }
+  }, [account, scope, readyFromGarage])
+
+  return { supported, ready: Boolean(readyFromGarage || (owner && owner.account === account && owner.scope === scope)) }
 }

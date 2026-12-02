@@ -4,12 +4,12 @@ import { expect, firefox, test } from '@playwright/test'
 
 test.use({ serviceWorkers: 'allow' })
 
-test('reopens the garage offline and syncs expenses and new reminders on reconnect', async ({ context, page, request, browserName }) => {
+test('downloads by default, reopens offline, and syncs expenses and reminders', async ({ context, page, request, browserName }) => {
   const name = `Offline reminder ${browserName}`
   const note = `Offline fuel ${browserName}`
   await page.goto('/')
-  await page.getByRole('button', { name: 'Enable offline access' }).click()
   await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await expect(page.getByRole('button', { name: /offline access|offline downloads/i })).toHaveCount(0)
   await page.close()
   await context.setOffline(true)
 
@@ -51,7 +51,6 @@ test('reopens the garage offline and syncs expenses and new reminders on reconne
 
 test('drops offline access after a live Authelia denial', async ({ context, page, baseURL }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Enable offline access' }).click()
   await expect(page.getByText('Ready for offline use')).toBeVisible()
   await context.clearCookies({ name: 'session' })
   await context.addCookies([{ name: 'session', value: 'outsider', url: baseURL!, httpOnly: true }])
@@ -67,7 +66,6 @@ test('keeps an ambiguous expense upload for review without sending it again', as
   const name = `Maintenance recovery offline ${browserName}`
   const path = '/vehicles/8/expenses'
   await page.goto('/')
-  await page.getByRole('button', { name: 'Enable offline access' }).click()
   await expect(page.getByText('Ready for offline use')).toBeVisible()
   await page.goto(path)
   await context.setOffline(true)
@@ -110,7 +108,6 @@ test('cold starts Firefox with its persisted profile and no reachable Wrench ser
     await browser.addCookies([{ name: 'session', value: 'member', url }])
     const page = browser.pages()[0]
     await page.goto(url)
-    await page.getByRole('button', { name: 'Enable offline access' }).click()
     await expect(page.getByText('Ready for offline use')).toBeVisible()
     await browser.close()
     upstreamAvailable = false
@@ -137,7 +134,6 @@ test('cold starts Firefox with its persisted profile and no reachable Wrench ser
 test('retries queued work when Wrench becomes reachable without a browser online event', async ({ context, page, request, browserName, baseURL }) => {
   const note = `Gateway retry ${browserName}`
   await page.goto('/')
-  await page.getByRole('button', { name: 'Enable offline access' }).click()
   await expect(page.getByText('Ready for offline use')).toBeVisible()
   await page.goto('/vehicles/7/expenses')
   await page.getByRole('button', { name: 'Add expense' }).click()
