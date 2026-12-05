@@ -4,7 +4,7 @@ import { expect, firefox, test } from '@playwright/test'
 
 test.use({ serviceWorkers: 'allow' })
 
-test('shows the saved car photo on reopen while an older copy refreshes', async ({ context, page, baseURL }) => {
+test('shows the saved garage photo on reopen while an older copy refreshes', async ({ context, page, baseURL }) => {
   const photoPath = '/api/vehicles/1/photo'
   let pausePhoto = false
   let releasePhoto!: () => void
@@ -39,8 +39,8 @@ test('shows the saved car photo on reopen while an older copy refreshes', async 
     pausePhoto = true
 
     const reopened = await context.newPage()
-    await reopened.goto(url + '/vehicles/1/home', { waitUntil: 'domcontentloaded' })
-    const photo = reopened.locator('.home-vehicle-photo')
+    await reopened.goto(url, { waitUntil: 'domcontentloaded' })
+    const photo = reopened.getByRole('link', { name: /Example Tourer/ }).locator('img')
     await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
 
     releasePhoto()

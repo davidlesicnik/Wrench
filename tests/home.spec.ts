@@ -40,7 +40,7 @@ test('leads with the vehicle and opens the exact reminder from Home', async ({ p
   await page.goto('/vehicles/1/home')
   const vehicle = page.getByRole('heading', { name: 'Example Tourer', exact: true })
   await expect(vehicle).toBeVisible()
-  await expect(page.locator('main img[src="/api/vehicles/1/photo"]')).toBeVisible()
+  await expect(page.locator('main img[src="/api/vehicles/1/photo"]')).toHaveCount(0)
 
   await page.goto('/vehicles/7/home')
   const recent = page.getByRole('region', { name: 'Recent activity' })
@@ -59,4 +59,30 @@ test('leads with the vehicle and opens the exact reminder from Home', async ({ p
   await expect(detail).toHaveCount(0)
   await expect(page).toHaveURL(/maintenance$/)
   await expect(page.getByRole('button', { name: /Inspection/ })).toBeVisible()
+})
+
+test('shows Home maintenance within 30 days or 2,000 km', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-30T12:00:00+01:00'))
+  const inspection = { id: 1, vehicleId: 7, description: 'Inspection', userMetric: 'Date', urgency: 'NotUrgent', dueDate: '2026-12-31' }
+  const service = { id: 2, vehicleId: 7, description: 'Oil change', userMetric: 'Both', urgency: 'Urgent',
+    dueDate: '2027-01-20', dueOdometer: 3901, dueDistance: 2001 }
+  await page.route('/api/vehicles/7/reminders', route => route.fulfill({ json: [inspection, service] }))
+
+  await page.goto('/vehicles/7/maintenance')
+  await expect(page.getByRole('button', { name: /Inspection/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Oil change/ })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Home' }).click()
+  const next = page.getByRole('region', { name: 'Next maintenance' })
+  await expect(next).toHaveCount(0)
+
+  service.dueOdometer = 3900
+  service.dueDistance = 2000
+  await page.reload()
+  await expect(next.getByRole('link', { name: /Oil change.*2,000 km remaining/ })).toBeVisible()
+
+  service.dueOdometer = 3901
+  service.dueDistance = 2001
+  inspection.dueDate = '2026-12-30'
+  await page.reload()
+  await expect(next.getByRole('link', { name: /Inspection/ })).toBeVisible()
 })
