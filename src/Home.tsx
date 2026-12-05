@@ -1,10 +1,10 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExpenseActivity } from './ExpenseActivity'
 import { Icon } from './Icon'
 import { LoadingRows } from './LoadingRows'
 import { formatExpenseAmount as money, useExpenseHistory, type LoadedExpense } from './expenseHistory'
 import { fuelConsumption, homeOverview } from './homeOverview'
+import type { Reminder } from './reminders'
 import { consumptionUnit, odometerUnit, type Vehicle } from './vehicles'
 import { workStatus, type MaintenanceData } from './maintenanceData'
 
@@ -13,28 +13,29 @@ const consumption = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1,
 const month = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' })
 const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const longDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const maintenanceDays = 30
+const maintenanceKm = 2000
+const kmPerMile = 1.609344
 
 type Overview = ReturnType<typeof homeOverview>
 
 export function HomeVehicleHeader({ vehicle, mileage, loading }: {
   vehicle: Vehicle, mileage: Overview['mileage'], loading: boolean
 }) {
-  const [failedPhoto, setFailedPhoto] = useState<string>()
-  const photo = vehicle.photoUrl && vehicle.photoUrl !== failedPhoto ? vehicle.photoUrl : null
   return <div className="home-vehicle">
-    <div>
-      <h1>{vehicle.make} {vehicle.model}</h1>
-      <p>{vehicle.year}</p>
-      <div className="home-mileage">
-        <Icon name="gauge"/>
-        {mileage ? <div>
-          <p><strong>{reading.format(mileage.value)}</strong> {odometerUnit(vehicle)}</p>
-          <span>{vehicle.useHours ? 'Recorded hours' : 'Recorded mileage'} · <time dateTime={mileage.date}>{longDate.format(new Date(mileage.date))}</time></span>
-        </div> : <p>{loading ? <span className="home-reading-placeholder" aria-hidden="true"/> : 'No recorded reading available'}</p>}
-      </div>
-    </div>
-    {photo && <img className="home-vehicle-photo" src={photo} alt="" onError={() => setFailedPhoto(photo)}/>}
+    <h1>{vehicle.make} {vehicle.model}</h1>
+    <p className="home-vehicle-meta">
+      {mileage
+        ? <span className="home-mileage">{reading.format(mileage.value)} {odometerUnit(vehicle)}</span>
+        : loading ? <span className="home-reading-placeholder" aria-hidden="true"/> : 'No reading yet'}
+      {mileage && <span className="home-reading-date"><span className="visually-hidden">Recorded on </span>
+        <time dateTime={mileage.date}>{longDate.format(new Date(mileage.date))}</time></span>}
+    </p>
   </div>
+}
+
+function reminderRemaining(reminder: Reminder, mileage: Overview['mileage']) {
+  return reminder.remaining ?? (reminder.dueOdometer !== null && mileage ? reminder.dueOdometer - mileage.value : null)
 }
 
 export function Home({ vehicle, expenses, reminders, overview, today, pending, detailRows }: {
@@ -48,38 +49,46 @@ export function Home({ vehicle, expenses, reminders, overview, today, pending, d
   const fuelUnit = consumptionUnit(vehicle)
   const fuelAvailable = overview && !history?.missing.includes('Fuel')
   const fuel = fuelAvailable ? fuelConsumption(overview.recorded, vehicle.useHours ? 1 : 100) : null
-  const reminder = reminders.snapshot?.rows[0]
-  const remaining = reminder?.remaining ?? null
-  const overdue = reminders.snapshot?.rows.filter(row => row.urgency === 3).length ?? 0
+  const dueBy = Date.parse(today) + maintenanceDays * 86_400_000
+  const distanceWindow = /^(mi|miles?)$/i.test(unit) ? maintenanceKm / kmPerMile
+    : /^(km|kilomet(?:er|re)s?)$/i.test(unit) ? maintenanceKm : 0
+  const mileage = overview?.mileage ?? null
+  const rows = reminders.snapshot?.rows ?? []
+  const reminder = rows.find(row => {
+    const remaining = reminderRemaining(row, mileage)
+    return row.urgency === 3 || (row.dueDate !== null && Date.parse(row.dueDate) <= dueBy)
+      || (remaining !== null && remaining <= distanceWindow)
+  })
+  const remaining = reminder ? reminderRemaining(reminder, mileage) : null
+  const overdue = rows.filter(row => row.urgency === 3).length
   const work = [...new Set(reminders.work.filter(item => item.phase !== 'done').map(item => workStatus(item).label))]
   const partial = Boolean(history?.missing.length)
   const difference = overview ? overview.fuelCents + overview.otherCents - overview.previousCents : 0
   const recent = [...pending, ...(overview?.recent ?? [])].slice(0, 3)
 
   return <div className="home-content">
-    <section className="home-maintenance" aria-labelledby="home-maintenance-title" data-overdue={overdue > 0}>
-      <Link to={reminder ? `${maintenancePath}?reminder=${reminder.id}` : maintenancePath} className="home-maintenance-link">
+    {reminder && <section className="home-maintenance" aria-labelledby="home-maintenance-title" data-overdue={overdue > 0}>
+      <Link to={`${maintenancePath}?reminder=${reminder.id}`} className="home-maintenance-link">
         <div>
           <h2 id="home-maintenance-title">Next maintenance</h2>
-          {reminder ? <>
-            <p className="home-reminder">{reminder.description}</p>
-            <p className="home-note">{[
-              reminder.dueDate && `Due ${longDate.format(new Date(reminder.dueDate))}`,
-              remaining !== null
-                ? (remaining < 0 ? `${reading.format(-remaining)} ${unit} overdue` : remaining === 0 ? 'Due now' : `${reading.format(remaining)} ${unit} remaining`)
-                : reminder.dueOdometer !== null && `At ${reading.format(reminder.dueOdometer)} ${unit}`
-            ].filter(Boolean).join(' · ')}</p>
-          </> : reminders.snapshot && <p className="home-note">No scheduled maintenance</p>}
+          <p className="home-reminder">{reminder.description}</p>
+          <p className="home-note">{[
+            reminder.dueDate && `Due ${longDate.format(new Date(reminder.dueDate))}`,
+            remaining !== null
+              ? (remaining < 0 ? `${reading.format(-remaining)} ${unit} overdue` : remaining === 0 ? 'Due now' : `${reading.format(remaining)} ${unit} remaining`)
+              : reminder.dueOdometer !== null && `At ${reading.format(reminder.dueOdometer)} ${unit}`
+          ].filter(Boolean).join(' · ')}</p>
           {overdue > 0 && <p className="home-overdue">{overdue} overdue</p>}
         </div>
         <Icon name="chevron"/>
       </Link>
-      {reminders.error && !reminders.snapshot ? <p className="home-maintenance-status">
+    </section>}
+    {(reminders.error || work.length > 0) && <div className="home-maintenance-status">
+      {reminders.error && (reminders.snapshot ? <p>Showing saved reminders</p> : <p>
         Could not load reminders. <button className="secondary" onClick={reminders.refresh}>Retry reminders</button>
-      </p> : !reminders.snapshot && <LoadingRows label="Loading reminders…" count={1}/>}
-      {reminders.error && reminders.snapshot && <p className="home-maintenance-status">Showing saved reminders</p>}
-      {work.length > 0 && <Link className="home-maintenance-status" to={maintenancePath}>{work.join(' · ')}</Link>}
-    </section>
+      </p>)}
+      {work.length > 0 && <Link to={maintenancePath}>{work.join(' · ')}</Link>}
+    </div>}
 
     {(error || partial) && <p className="home-error" role="alert">
       {error ? 'Could not load expenses.' : `Could not load ${history?.missing.join(', ')} expenses. Home shows available records.`}

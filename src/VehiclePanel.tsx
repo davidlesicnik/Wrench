@@ -29,6 +29,7 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, hea
 
   const customHeader = headerContent !== undefined
   useLayoutEffect(() => {
+    if (customHeader) return
     const titleElement = heading.current!.querySelector('h1')!
     const updateTitle = () => setCompact(
       titleElement.getBoundingClientRect().bottom <= toolbar.current!.getBoundingClientRect().bottom
@@ -71,9 +72,9 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, hea
   }
 
   return <main className="vehicle-panel" data-entering={animateEntrance}>
-    <header className="panel-toolbar" ref={toolbar} data-compact={compact}>
+    <header className={customHeader ? 'panel-toolbar panel-toolbar-home' : 'panel-toolbar'} ref={toolbar} data-compact={!customHeader && compact}>
       <Link to="/" className="toolbar-button" aria-label="My vehicles"><Icon name="back"/></Link>
-      <span className="toolbar-title" aria-hidden="true">{title}</span>
+      {headerContent ?? <span className="toolbar-title" aria-hidden="true">{title}</span>}
       <button className="toolbar-button toolbar-add" aria-label={addReminder ? "Add reminder" : "Add expense"} ref={addButton}
         onClick={event => {
           if (addReminder) {
@@ -84,9 +85,9 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, hea
         <Icon name="plus"/>
       </button>
     </header>
-    <div className="panel-heading" ref={heading}>
-      {headerContent ?? <><h1>{title}</h1><p>{vehicle.year} {vehicle.make} {vehicle.model}</p></>}
-    </div>
+    {!customHeader && <div className="panel-heading" ref={heading}>
+      <h1>{title}</h1><p>{vehicle.year} {vehicle.make} {vehicle.model}</p>
+    </div>}
     {saved && <p className="panel-save-status" role="status">{enqueueExpense ? "Expense saved on this device." : "Expense saved."}</p>}
     {children}
     {editor && <ExpenseForm url={expenseUrl(vehicle.id)} enqueue={enqueueExpense} unit={odometerUnit(vehicle)}
