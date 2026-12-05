@@ -96,6 +96,9 @@
 .maintenance-check input { flex: none; width: 1.15rem; min-height: 0; height: 1.15rem; accent-color: var(--action); }
 .maintenance-sheet-body details label { margin-top: .75rem; }
 .maintenance-sheet-body > a { display: grid; place-items: center; min-height: 44px; }
+.reminder-editor[open] { display: flex; flex-direction: column; }
+.reminder-editor .editor-fields[hidden] { display: none; }
+.reminder-editor .editor-bar { flex: none; }
 .maintenance-values { margin: 0; }
 .maintenance-values dt { color: var(--muted); font-size: .875rem; }
 .maintenance-values dd { margin: .25rem 0 .75rem; }

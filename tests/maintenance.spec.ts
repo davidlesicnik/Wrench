@@ -57,7 +57,7 @@ test('queues offline and reconciles a committed service whose response was lost'
   await page.getByRole('button', { name: new RegExp(description) }).click()
   await page.getByRole('button', { name: 'Record service' }).click()
   const service = page.getByRole('dialog', { name: 'Record service' })
-  await service.getByLabel('Odometer or hours').fill('2400')
+  await service.getByLabel(vehicle === 8 ? 'Odometer (km)' : 'Odometer (mi)').fill('2400')
   await service.getByLabel('Total cost').fill('12.34')
   await service.getByText('Set next due date / mileage').click()
   await service.getByLabel('Next due date', { exact: true }).fill('2030-01-15')
@@ -159,8 +159,8 @@ test('offers hour-based presets and keeps a permission-rejected reminder editabl
   await editor.getByRole('button', { name: 'Save reminder' }).click()
   await expect(editor.getByRole('alert')).toContainText('needs permission')
   await expect(editor.getByRole('textbox', { name: 'Reminder', exact: true })).toBeEditable()
-  await editor.getByRole('button', { name: 'Close' }).click()
-  const modalDuringExit = await editor.getByRole('button', { name: 'Discard' }).evaluate((button: HTMLButtonElement) => {
+  await editor.getByRole('button', { name: 'Cancel' }).click()
+  const modalDuringExit = await page.getByRole('dialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).evaluate((button: HTMLButtonElement) => {
     const sheet = button.closest('dialog')!
     button.click()
     return sheet.matches(':modal') && sheet.hasAttribute('data-closing')
@@ -176,7 +176,7 @@ test('can discard a definitively rejected unsent service', async ({ page }) => {
   await page.getByRole('button', { name: /Oil change/ }).click()
   await page.getByRole('button', { name: 'Record service' }).click()
   const editor = page.getByRole('dialog', { name: 'Record service' })
-  await editor.getByLabel('Odometer or hours').fill('2400')
+  await editor.getByLabel('Odometer (km)').fill('2400')
   await editor.getByLabel('Total cost').fill('12')
   await editor.getByRole('button', { name: 'Save on this device' }).click()
   await expect(page.getByText('Needs review')).toBeVisible()

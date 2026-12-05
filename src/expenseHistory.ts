@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { vehicleRequest, ownerHeaders, type Owner } from './offlineAccess'
 
 export const types = ['Fuel', 'Service', 'Repair', 'Upgrade', 'Tax']
@@ -14,7 +14,12 @@ type Expense = {
   isFillToFull?: boolean | string | null
   missedFuelUp?: boolean | string | null
 }
-export type LoadedExpense = Expense & { calendarDate: string, cents: number, pendingConfirmation?: boolean }
+export type LoadedExpense = Expense & {
+  calendarDate: string, cents: number, pendingConfirmation?: boolean, syncStatus?: string, activityId?: string
+}
+export type ExpenseHistoryPayload = {
+  rows: Expense[], missing: string[], confirmed?: { recordKey: string, activityId: string }
+}
 type History = { rows: LoadedExpense[], missing: string[] }
 
 export function numberValue(value: unknown) {
@@ -49,11 +54,32 @@ export function expenseUrl(vehicleId: number) {
   return `/api/vehicles/${vehicleId}/expenses`
 }
 
+export function expenseKey(row: Pick<Expense, 'id' | 'type'>) {
+  return row.type + ':' + row.id
+}
+
+function loadHistory({ rows, missing }: ExpenseHistoryPayload, activityIds: Map<string, string>): History {
+  const expenses = rows.map(row => ({
+    ...row, calendarDate: calendarDate(row.date), cents: Number(decimal.format(Number(row.cost)).replace('.', '')),
+    activityId: activityIds.get(expenseKey(row))
+  })).sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
+  return { rows: expenses, missing }
+}
+
 export function useExpenseHistory(vehicleId: number, { account, scope }: Owner) {
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
   const [attempt, setAttempt] = useState(0)
+  const request = useRef<AbortController | null>(null)
+  const activityIds = useRef(new Map<string, string>())
+  const acceptSnapshot = useCallback((records: ExpenseHistoryPayload) => {
+    request.current?.abort()
+    if (records.confirmed) activityIds.current.set(records.confirmed.recordKey, records.confirmed.activityId)
+    setHistory(loadHistory(records, activityIds.current))
+    setError(false)
+    setLoading(false)
+  }, [])
   const refresh = useCallback(() => {
     setLoading(true)
     setError(false)
@@ -62,15 +88,13 @@ export function useExpenseHistory(vehicleId: number, { account, scope }: Owner) 
 
   useEffect(() => {
     const controller = new AbortController()
+    request.current = controller
     async function load() {
       try {
         const response = await vehicleRequest(expenseUrl(vehicleId), { signal: controller.signal, headers: ownerHeaders({ account, scope }) })
         if (!response.ok) throw new Error()
-        const { rows, missing }: { rows: Expense[], missing: string[] } = await response.json()
-        const expenses = rows.map(row => ({
-          ...row, calendarDate: calendarDate(row.date), cents: Number(decimal.format(Number(row.cost)).replace('.', ''))
-        })).sort((a, b) => b.calendarDate.localeCompare(a.calendarDate))
-        if (!controller.signal.aborted) { setHistory({ rows: expenses, missing }); setError(false) }
+        const records: ExpenseHistoryPayload = await response.json()
+        if (!controller.signal.aborted) { setHistory(loadHistory(records, activityIds.current)); setError(false) }
       } catch {
         if (!controller.signal.aborted) setError(true)
       } finally {
@@ -86,5 +110,5 @@ export function useExpenseHistory(vehicleId: number, { account, scope }: Owner) 
     }
   }, [vehicleId, account, scope, attempt])
 
-  return { history, error, refresh, loading }
+  return { history, error, refresh, loading, acceptSnapshot }
 }

@@ -82,7 +82,7 @@ test('serves the Android artwork as the browser and home-screen icon', async ({ 
   expect(response.headers()['content-type']).toContain('application/manifest+json')
   const manifest = await response.json()
   const icon = manifest.icons.find((item: { sizes: string }) => item.sizes === '512x512')
-  expect(icon).toBeDefined()
+  expect(icon.purpose.split(' ')).toContain('maskable')
   const large = await page.request.get(icon.src)
   expect(large.ok()).toBe(true)
   expect(large.headers()['content-type']).toContain('image/png')

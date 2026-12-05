@@ -5,7 +5,7 @@ import { Icon } from './Icon'
 import { playHaptic } from './haptics'
 import { expenseUrl } from './expenseHistory'
 import type { ExpenseInput } from './offlineEntries'
-import type { Vehicle } from './vehicles'
+import { odometerUnit, type Vehicle } from './vehicles'
 
 export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, headerContent, enqueueExpense, animateEntrance, children }: {
   title: string
@@ -59,7 +59,7 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, hea
   }
 
   function finishEditing(instance: symbol, didSave: boolean) {
-    if (didSave || activeEditor.current === instance) refreshExpenses()
+    if (didSave ? !enqueueExpense : activeEditor.current === instance) refreshExpenses()
     if (activeEditor.current !== instance) return
     if (didSave) playHaptic('success')
     activeEditor.current = null
@@ -89,7 +89,7 @@ export function VehiclePanel({ title, vehicle, refreshExpenses, addReminder, hea
     </div>
     {saved && <p className="panel-save-status" role="status">{enqueueExpense ? "Expense saved on this device." : "Expense saved."}</p>}
     {children}
-    {editor && <ExpenseForm url={expenseUrl(vehicle.id)} enqueue={enqueueExpense}
+    {editor && <ExpenseForm url={expenseUrl(vehicle.id)} enqueue={enqueueExpense} unit={odometerUnit(vehicle)}
       close={() => finishEditing(editor, false)} saved={() => finishEditing(editor, true)}/>}
   </main>
 }

@@ -72,6 +72,12 @@ export async function expenses(req, res, vehicleId, base, apiKey) {
     if (receipt.trim().startsWith('{')) {
       const result = JSON.parse(receipt)
       if (result.success === false || result.Success === false) return res.writeHead(422).end()
+      const additional = result.additionalData ?? result.AdditionalData
+      const recordId = additional?.recordId ?? additional?.RecordId
+      const id = typeof recordId === 'number' || typeof recordId === 'string' ? Number(recordId) : 0
+      if (Number.isSafeInteger(id) && id > 0) {
+        return res.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id }))
+      }
     }
     res.writeHead(201).end()
   } catch {

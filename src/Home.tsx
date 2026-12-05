@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ExpenseActivity } from './ExpenseActivity'
 import { Icon } from './Icon'
 import { LoadingRows } from './LoadingRows'
-import { formatExpenseAmount as money, useExpenseHistory } from './expenseHistory'
+import { formatExpenseAmount as money, useExpenseHistory, type LoadedExpense } from './expenseHistory'
 import { fuelConsumption, homeOverview } from './homeOverview'
 import { consumptionUnit, odometerUnit, type Vehicle } from './vehicles'
 import { workStatus, type MaintenanceData } from './maintenanceData'
@@ -37,9 +37,9 @@ export function HomeVehicleHeader({ vehicle, mileage, loading }: {
   </div>
 }
 
-export function Home({ vehicle, expenses, reminders, overview, today }: {
+export function Home({ vehicle, expenses, reminders, overview, today, pending, detailRows }: {
   vehicle: Vehicle, expenses: ReturnType<typeof useExpenseHistory>, reminders: MaintenanceData,
-  overview: Overview | null, today: string
+  overview: Overview | null, today: string, pending: LoadedExpense[], detailRows: LoadedExpense[]
 }) {
   const { history, error, refresh } = expenses
   const expensesPath = `/vehicles/${vehicle.id}/expenses`
@@ -54,6 +54,7 @@ export function Home({ vehicle, expenses, reminders, overview, today }: {
   const work = [...new Set(reminders.work.filter(item => item.phase !== 'done').map(item => workStatus(item).label))]
   const partial = Boolean(history?.missing.length)
   const difference = overview ? overview.fuelCents + overview.otherCents - overview.previousCents : 0
+  const recent = [...pending, ...(overview?.recent ?? [])].slice(0, 3)
 
   return <div className="home-content">
     <section className="home-maintenance" aria-labelledby="home-maintenance-title" data-overdue={overdue > 0}>
@@ -87,8 +88,8 @@ export function Home({ vehicle, expenses, reminders, overview, today }: {
 
     <section className="home-activity" aria-labelledby="home-activity-title">
       <header><h2 id="home-activity-title">Recent activity</h2><Link to={expensesPath} state={{ resetExpenseCategory: true }}>View all</Link></header>
-      {overview ? (overview.recent.length ? <ExpenseActivity rows={overview.recent} unit={unit}/>
-        : <p className="panel-card home-note">{partial ? 'No activity in the available categories.' : 'No activity yet.'}</p>)
+      {recent.length > 0 ? <ExpenseActivity rows={recent} detailRows={detailRows} unit={unit}/> : overview ?
+        <p className="panel-card home-note">{partial ? 'No activity in the available categories.' : 'No activity yet.'}</p>
         : !error && <LoadingRows label="Loading vehicle activity…"/>}
     </section>
 

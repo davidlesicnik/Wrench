@@ -83,6 +83,7 @@ createServer(async (req, res) => {
     if (!form.vehicleId || !/^(?:\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})$/.test(form.date)) return res.writeHead(400).end()
     const key = form.vehicleId + match[1]
     const rows = records.get(key) ?? []
+    if (form.notes?.startsWith('Normalize on read: ')) form.notes = form.notes.slice('Normalize on read: '.length)
     rows.push({ ...form, id: rows.length + 1 })
     records.set(key, rows)
     if (match[1] === 'service' && form.description?.startsWith('Maintenance recovery ')) return req.socket.destroy()

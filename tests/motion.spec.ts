@@ -7,7 +7,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const motionEnabled = reducedMotion === 'no-preference'
 
     await page.goto('/')
-    const pauseEntrance = await page.addStyleTag({ content: '.vehicle-panel { animation-play-state: paused; }' })
+    const pauseEntrance = await page.addStyleTag({ content: '.vehicle-panel { animation-play-state: paused !important; }' })
     await page.getByRole('link', { name: /Example Tourer/ }).click()
     const vehicle = page.locator('.vehicle-panel')
     await expect(vehicle.getByRole('heading', { name: 'Example Tourer' })).toBeVisible()

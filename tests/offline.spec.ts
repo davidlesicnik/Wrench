@@ -27,15 +27,18 @@ test('downloads by default, reopens offline, and syncs expenses and reminders', 
   await reopened.getByRole('button', { name: 'Add expense' }).click()
   editor = reopened.getByRole('dialog', { name: 'Add expense' })
   await editor.getByLabel('Total cost').fill('12.34')
-  await editor.getByLabel('Odometer or hours').fill('2400')
+  await editor.getByLabel('Odometer (km)').fill('2400')
   await editor.getByLabel('Fuel consumed').fill('2.34')
   await editor.getByLabel('Notes').fill(note)
   await editor.getByRole('button', { name: 'Save on this device' }).click()
-  await expect(reopened.getByText(note, { exact: true })).toBeVisible()
+  await expect(reopened.locator('.expenses-content').getByText(note, { exact: true })).toBeVisible()
+  await reopened.getByRole('link', { name: 'Home', exact: true }).click()
+  const recent = reopened.getByRole('region', { name: 'Recent activity' })
+  await expect(recent.getByRole('button', { name: /Fuel.*Pending sync/ })).toHaveCount(1)
   await reopened.close()
   const restarted = await context.newPage()
   await restarted.goto('/vehicles/7/expenses')
-  await expect(restarted.getByText(note, { exact: true })).toBeVisible()
+  await expect(restarted.locator('.expenses-content').getByText(note, { exact: true })).toBeVisible()
   await restarted.getByRole('link', { name: /My vehicles/ }).click()
   await context.setOffline(false)
 
@@ -47,6 +50,10 @@ test('downloads by default, reopens offline, and syncs expenses and reminders', 
     const response = await request.get('/api/vehicles/7/reminders')
     return (await response.json()).filter((row: { description?: string }) => row.description === name).length
   }).toBe(1)
+  await restarted.goto('/vehicles/7/expenses')
+  const expense = restarted.locator('.expenses-content').getByRole('button', { name: new RegExp(note) })
+  await expect(expense).toHaveCount(1)
+  await expect(expense).not.toContainText('Pending sync')
 })
 
 test('drops offline access after a live Authelia denial', async ({ context, page, baseURL }) => {
@@ -62,6 +69,60 @@ test('drops offline access after a live Authelia denial', async ({ context, page
   await expect(reopened.getByRole('link', { name: /Example Tourer/ })).toHaveCount(0)
 })
 
+for (const type of ['Service', 'Tax']) {
+  test(`reconciles an accepted ${type} when the server changes the notes`, async ({ page, browserName }) => {
+    const name = `Normalized ${type} ${browserName}`
+    await page.goto('/')
+    await expect(page.getByText('Ready for offline use')).toBeVisible()
+    await page.goto('/vehicles/7/expenses')
+    await page.getByRole('button', { name: 'Add expense' }).click()
+    const editor = page.getByRole('dialog', { name: 'Add expense' })
+    await editor.getByLabel('Expense type').selectOption(type)
+    if (type === 'Service') await editor.getByLabel('Odometer (km)').fill('2400')
+    await editor.getByLabel('Description').fill(name)
+    await editor.getByLabel('Total cost').fill('13')
+    await editor.getByLabel('Notes').fill('Normalize on read: Server notes')
+    const receipt = page.waitForResponse(response => response.url().endsWith('/api/vehicles/7/expenses') &&
+      response.request().method() === 'POST')
+    await editor.getByRole('button', { name: 'Save on this device' }).click()
+    if (type === 'Service') expect((await (await receipt).json()).id).toBeGreaterThan(0)
+    const row = page.locator('.expenses-content').getByRole('button', { name: new RegExp(name) })
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('Server notes')
+    await expect(row).not.toContainText(/Normalize on read|Pending sync|Syncing|Refresh pending/)
+    await expect(page.getByText('Expense sync', { exact: true })).toHaveCount(0)
+  })
+}
+
+test('updates an open pending expense when LubeLogger rejects it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (input !== '/api/vehicles/7/expenses' || init?.method !== 'POST') return originalFetch(input, init)
+      await new Promise<void>(resolve => {
+        window.addEventListener('test-reject-expense', () => resolve(), { once: true })
+        document.documentElement.dataset.expenseUpload = 'waiting'
+      })
+      return new Response(null, { status: 422 })
+    }
+  })
+  await page.goto('/')
+  await expect(page.getByText('Ready for offline use')).toBeVisible()
+  await page.goto('/vehicles/7/home')
+  await page.getByRole('button', { name: 'Add expense' }).click()
+  const editor = page.getByRole('dialog', { name: 'Add expense' })
+  await editor.getByLabel('Expense type').selectOption('Tax')
+  await editor.getByLabel('Description').fill('Rejected while open')
+  await editor.getByLabel('Total cost').fill('13')
+  await editor.getByRole('button', { name: 'Save on this device' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-expense-upload', 'waiting')
+  await page.getByRole('button', { name: /Rejected while open.*Syncing/ }).click()
+  const detail = page.getByRole('dialog', { name: 'Rejected while open' })
+  await expect(detail.getByRole('status')).toHaveText('Syncing')
+  await page.evaluate(() => dispatchEvent(new Event('test-reject-expense')))
+  await expect(detail.getByRole('status')).toHaveText('Rejected by LubeLogger')
+})
+
 test('keeps an ambiguous expense upload for review without sending it again', async ({ context, page, request, browserName }) => {
   const name = `Maintenance recovery offline ${browserName}`
   const path = '/vehicles/8/expenses'
@@ -73,10 +134,10 @@ test('keeps an ambiguous expense upload for review without sending it again', as
   const editor = page.getByRole('dialog', { name: 'Add expense' })
   await editor.getByLabel('Expense type').selectOption('Service')
   await editor.getByLabel('Total cost').fill('20')
-  await editor.getByLabel('Odometer or hours').fill('2400')
+  await editor.getByLabel('Odometer (km)').fill('2400')
   await editor.getByLabel('Description').fill(name)
   await editor.getByRole('button', { name: 'Save on this device' }).click()
-  await expect(page.getByText('Pending sync')).toBeVisible()
+  await expect(page.locator('.expenses-content').getByText('Pending sync')).toBeVisible()
   await context.setOffline(false)
   const activity = page.getByRole('region', { name: 'Offline activity' })
   await expect(activity.getByText('Upload unconfirmed')).toBeVisible({ timeout: 10000 })
@@ -145,7 +206,9 @@ test('retries queued work when Wrench becomes reachable without a browser online
   await context.addCookies([{ name: 'session', value: 'unavailable', url: baseURL!, httpOnly: true }])
   const unavailable = page.waitForResponse(response => response.url().endsWith('/api/session') && response.status() === 503)
   await editor.getByRole('button', { name: 'Save on this device' }).click()
-  await expect(page.getByText('Pending sync')).toBeVisible()
+  const row = page.locator('.expenses-content').getByRole('button', { name: new RegExp(note) })
+  await expect(row).toContainText('Pending sync')
+  const pendingRow = await row.elementHandle()
   await unavailable
   await context.clearCookies({ name: 'session' })
   await context.addCookies([{ name: 'session', value: 'member', url: baseURL!, httpOnly: true }])
@@ -153,6 +216,8 @@ test('retries queued work when Wrench becomes reachable without a browser online
     const rows = (await (await request.get('/api/vehicles/7/expenses')).json()).rows
     return rows.filter((row: { description?: string }) => row.description === note).length
   }, { timeout: 10000 }).toBe(1)
+  await expect(row).not.toContainText(/Pending sync|Syncing|Refresh pending/)
+  expect(await row.evaluate((element, before) => element === before, pendingRow)).toBe(true)
 })
 
 test('reviews older maintenance work before sending it under the current account', async ({ page, request, browserName }) => {

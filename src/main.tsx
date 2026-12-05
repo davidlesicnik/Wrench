@@ -16,8 +16,9 @@ import { VehiclePanel } from './VehiclePanel'
 import { Icon } from './Icon'
 import { playHaptic, playSelectionTick } from './haptics'
 import { useOfflineAccess } from './offlineAccess'
-import { useOfflineEntries, type OfflineEntries } from './offlineEntries'
+import { queuedExpenses, useOfflineEntries, type OfflineEntries } from './offlineEntries'
 import { OfflineActivity } from './OfflineActivity'
+import { useSheetHistory } from './usePanelSheet'
 import './theme.css'
 import './style.css'
 import './maintenance.css'
@@ -194,8 +195,9 @@ function VehicleData({ garage, vehicle, active, search, scrollPositions, animate
     }
     wasOffline.current = garage.offline
   }, [garage.offline, refreshHistory, refreshReminders])
-  const entries = useOfflineEntries(garage, vehicle.id, !garage.offline, kind => {
-    if (kind === 'expenses') history.refresh()
+  const entries = useOfflineEntries(garage, vehicle.id, !garage.offline, (kind, records) => {
+    if (kind === 'expenses' && records) history.acceptSnapshot(records)
+    else if (kind === 'expenses') history.refresh()
     else void maintenance.refresh()
   })
   if (!active) return null
@@ -213,9 +215,11 @@ function VehicleScreens({ garage, vehicle, active, search, scrollPositions, anim
   const [addingReminder, setAddingReminder] = useState<string | null>(null)
   const hasCurrentServices = !history.loading && !history.error && history.history && !history.history.missing.includes('Service')
   const localServices = maintenance.work.filter(item => item.service && (item.phase !== 'done' || !hasCurrentServices))
-  const shownHistory = !localServices.length ? history : { ...history, error: false, history: {
+  const pending = queuedExpenses(entries.entries)
+  const detailRows = [...(history.history?.rows ?? []), ...queuedExpenses(entries.entries, true)]
+  const shownHistory = !localServices.length && !pending.length ? history : { ...history, history: {
     missing: history.error ? types : history.history?.missing ?? [],
-    rows: [...localServices.filter(item => !history.history?.rows.some(row => row.type === 'Service' && Number(row.id) === item.serviceId))
+    rows: [...pending, ...localServices.filter(item => !history.history?.rows.some(row => row.type === 'Service' && Number(row.id) === item.serviceId))
       .map(item => ({ ...item.service!, id: 'local-' + item.id, type: 'Service', calendarDate: calendarDate(item.service!.date),
         cents: Math.round(Number(item.service!.cost) * 100),
         pendingConfirmation: !item.serviceId && ['uploading', 'review'].includes(item.phase) })), ...(history.history?.rows ?? [])]
@@ -254,7 +258,8 @@ function VehicleScreens({ garage, vehicle, active, search, scrollPositions, anim
       enqueueExpense={offlineEnabled ? body => entries.enqueue({ kind: 'expenses', body }) : undefined}>
       <OfflineNotice garage={garage}/>
       {showHome && <div className="vehicle-tab" hidden={active !== 'home'}>
-        <Home vehicle={vehicle} expenses={history} reminders={maintenance} overview={overview} today={today}/>
+        <Home vehicle={vehicle} expenses={history} reminders={maintenance} overview={overview} today={today}
+          pending={pending} detailRows={detailRows}/>
       </div>}
       {(visitedExpenses || active === 'expenses') && <div className="vehicle-tab" hidden={active !== 'expenses'}>
         {localServices.some(canDeleteLocalService) && <div className="panel-card maintenance-actions">
@@ -265,8 +270,13 @@ function VehicleScreens({ garage, vehicle, active, search, scrollPositions, anim
               }
             }}>Delete unsent service · {item.service!.description}</button>)}
         </div>}
-        <OfflineActivity data={entries} kind="expenses"/>
-        <Expenses vehicle={vehicle} expenses={shownHistory} search={active === 'expenses' ? search : expensesSearch}/>
+        {entries.entries.some(entry => entry.kind === 'expenses' && ['review', 'rejected'].includes(entry.phase))
+          ? <OfflineActivity data={entries} kind="expenses"/>
+          : pending.length > 0 && <details className="panel-card expense-sync">
+            <summary>Expense sync</summary><OfflineActivity data={entries} kind="expenses"/>
+          </details>}
+        <Expenses vehicle={vehicle} expenses={shownHistory} detailRows={detailRows}
+          search={active === 'expenses' ? search : expensesSearch}/>
       </div>}
       {(visitedMaintenance || active === 'maintenance') && <div className="vehicle-tab" hidden={active !== 'maintenance'}>
         <Maintenance vehicle={vehicle} data={maintenance} active={active === 'maintenance'} add={addingReminder === key}
@@ -282,6 +292,7 @@ function VehicleScreens({ garage, vehicle, active, search, scrollPositions, anim
 }
 
 function App() {
+  useSheetHistory()
   const location = useLocation()
   const match = vehicleRoute.exec(location.pathname)
   const screen = match ? 'vehicle' : 'garage'

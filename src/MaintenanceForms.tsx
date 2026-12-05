@@ -1,5 +1,5 @@
 import { SegmentedControl } from './SegmentedControl'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { todayDate } from './expenseHistory'
 import { datePreset, whole, type Metric, type Reminder, type ReminderValues } from './reminders'
 import { usePanelSheet } from './usePanelSheet'
@@ -9,10 +9,11 @@ import type { MaintenanceData, Service } from './maintenanceData'
 
 type FinishSheet = (afterClose?: () => void) => void
 
-export function MaintenanceSheet({ title, children, close, canDismiss }: {
+export function MaintenanceSheet({ title, children, close, canDismiss, editor }: {
   title: string, children: ReactNode | ((finish: FinishSheet) => ReactNode), close: () => void, canDismiss?: () => boolean
+  editor?: { save: ReactNode, discard: boolean, busy: boolean }
 }) {
-  const { dialog, swipe, dismiss, isClosing } = usePanelSheet(requestClose)
+  const { dialog, swipe, dismiss, isClosing } = usePanelSheet(requestClose, editor ? '.editor-fields' : undefined)
   const finish: FinishSheet = (afterClose = close) => dismiss(afterClose)
   function requestClose() {
     if (!isClosing() && (canDismiss?.() ?? true)) finish()
@@ -26,15 +27,19 @@ export function MaintenanceSheet({ title, children, close, canDismiss }: {
       if (trigger?.isConnected && !document.querySelector('dialog[open]')) trigger.focus({ preventScroll: true })
     }
   }, [])
-  return <dialog ref={dialog} className="panel-dialog maintenance-sheet" aria-label={title}
+  return <dialog ref={dialog} className={`panel-dialog maintenance-sheet${editor ? ' editor-sheet reminder-editor' : ''}`}
+    aria-label={editor?.discard ? 'Discard changes?' : title}
     onKeyDownCapture={event => { if (isClosing()) event.preventDefault() }}
     onCancel={event => {
       event.preventDefault()
       requestClose()
     }}>
-    <header className="maintenance-sheet-header sheet-swipe-area" {...swipe}>
+    {editor ? <header className="editor-bar sheet-swipe-area" hidden={editor.discard} {...swipe}>
+      <button type="button" className="secondary" disabled={editor.busy} onClick={requestClose}>Cancel</button>
+      <h2>{title}</h2>{editor.save}
+    </header> : <header className="maintenance-sheet-header sheet-swipe-area" {...swipe}>
       <h2>{title}</h2><button className="secondary" onClick={requestClose}>Close</button>
-    </header>
+    </header>}
     {typeof children === 'function' ? children(finish) : children}
   </dialog>
 }
@@ -62,8 +67,18 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved, onSave
   const [uncertain, setUncertain] = useState(false)
   const [busy, setBusy] = useState(false)
   const saving = useRef(false)
+  const formId = useId()
+  const keepEditing = useRef<HTMLButtonElement>(null)
+  const editFocus = useRef<HTMLElement | null>(null)
   const request = data.request
 
+  useLayoutEffect(() => {
+    if (discard) keepEditing.current?.focus()
+    else if (editFocus.current) {
+      editFocus.current.focus({ preventScroll: true })
+      editFocus.current = null
+    }
+  }, [discard])
   useEffect(() => {
     if (mode !== 'add' || metric === 'Date' || lookup !== 'idle') return
     setLookup('loading')
@@ -86,7 +101,13 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved, onSave
   function canDismiss() {
     if (saving.current) return false
     if (discard) setDiscard(false)
-    else if (edited && !uncertain) setDiscard(true)
+    else if (edited && !uncertain) {
+      const form = document.getElementById(formId)
+      const focused = document.activeElement
+      editFocus.current = focused instanceof HTMLElement && focused.closest('dialog') === form?.closest('dialog')
+        ? focused : form?.querySelector('input') ?? null
+      setDiscard(true)
+    }
     else return true
     return false
   }
@@ -119,12 +140,19 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved, onSave
   }
 
   const title = mode === 'add' ? 'New reminder' : mode === 'edit' ? 'Edit reminder' : 'Reschedule reminder'
-  return <MaintenanceSheet title={title} close={close} canDismiss={canDismiss}>
-    {finish => discard ? <div className="maintenance-sheet-body">
+  const saveLabel = mode === 'add' && !local ? 'Save reminder' : 'Save on this device'
+  return <MaintenanceSheet title={title} close={close} canDismiss={canDismiss} editor={{ discard, busy,
+    save: <button form={formId} aria-label={saveLabel} disabled={!valid || busy || uncertain}>{busy ? 'Saving…' : 'Save'}</button>
+  }}>
+    {finish => <>{discard && <div className="discard-prompt">
       <h3>Discard changes?</h3>
-      <button className="secondary" autoFocus onClick={() => setDiscard(false)}>Keep editing</button>
-      <button className="maintenance-destructive secondary" onClick={() => finish()}>Discard</button>
-    </div> : <form className="maintenance-sheet-body" onSubmit={event => void submit(event, finish)}>
+      <p>Your changes will be lost.</p>
+      <div className="discard-actions">
+        <button className="secondary" ref={keepEditing} onClick={() => setDiscard(false)}>Keep editing</button>
+        <button className="discard-button" onClick={() => finish()}>Discard</button>
+      </div>
+    </div>}
+    <form id={formId} hidden={discard} className="maintenance-sheet-body editor-fields" onSubmit={event => void submit(event, finish)}>
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={busy || uncertain}>
         {mode !== 'schedule' && <label>Reminder<input required value={description} onChange={event => setDescription(event.target.value)} placeholder="Oil change"/></label>}
@@ -161,9 +189,8 @@ export function ReminderEditor({ initial, mode, unit, data, close, saved, onSave
           <label>Tags (space separated)<input value={tags} onChange={event => setTags(event.target.value)}/></label>
         </details>}
       </fieldset>
-      {uncertain ? <button type="button" onClick={() => { void data.refresh(); finish() }}>Check calendar</button>
-        : <button disabled={!valid || busy}>{busy ? 'Saving…' : mode === 'add' && !local ? 'Save reminder' : 'Save on this device'}</button>}
-    </form>}
+      {uncertain && <button type="button" onClick={() => { void data.refresh(); finish() }}>Check calendar</button>}
+    </form></>}
   </MaintenanceSheet>
 }
 
@@ -172,7 +199,7 @@ export function RecordService({ reminder, data, unit, close, saved }: {
 }) {
   const [action, setAction] = useState('unchanged')
   const [relative, setRelative] = useState(false)
-  return <ExpenseForm close={close} saved={saved} linked={{
+  return <ExpenseForm close={close} saved={saved} unit={unit} linked={{
     description: reminder.description,
     fields: <>
       <fieldset className="maintenance-service-actions">
