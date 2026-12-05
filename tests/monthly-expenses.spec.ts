@@ -26,7 +26,7 @@ test('groups calendar dates and filters totals locally, including after a save',
   await page.getByRole('button', { name: 'Add expense' }).click()
   await page.getByLabel('Date', { exact: true }).fill('2026-11-03')
   await page.getByLabel('Total cost').fill('2.50')
-  await page.getByLabel('Odometer or hours').fill('100')
+  await page.getByLabel('Odometer (km)').fill('100')
   await page.getByLabel('Fuel consumed').fill('1')
   await page.getByRole('button', { name: 'Save expense' }).click()
   await expect(picker).toHaveValue('Fuel')

@@ -201,6 +201,25 @@ test('keeps the toolbar reachable with enlarged text and a short viewport', asyn
   await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 })
 })
 
+test('keeps the reminder toolbar visible while its fields scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 480 })
+  await page.goto('/vehicles/7/maintenance')
+  await page.addStyleTag({ content: 'html { font-size: 130%; }' })
+  await page.getByRole('button', { name: 'Add reminder' }).click()
+  const sheet = page.getByRole('dialog', { name: 'New reminder' })
+  await sheet.getByText('Notes and tags').click()
+  await sheet.getByLabel('Tags (space separated)').fill('test')
+  await page.setViewportSize({ width: 360, height: 340 })
+  await expect(sheet.getByLabel('Tags (space separated)')).toBeInViewport()
+  await expect(sheet.getByRole('button', { name: 'Save reminder' })).toBeInViewport({ ratio: 1 })
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 })
+  await page.goBack()
+  const prompt = page.getByRole('dialog', { name: 'Discard changes?' })
+  await expect(prompt.getByRole('button', { name: 'Keep editing' })).toBeFocused()
+  await prompt.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(sheet.getByLabel('Tags (space separated)')).toHaveValue('test')
+})
+
 test('shows all categories when opening expenses from Home links', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-30T12:00:00+01:00'))
   await page.goto('/vehicles/7/expenses')

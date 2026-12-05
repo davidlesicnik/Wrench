@@ -9,8 +9,8 @@ import { calendarDate, formatExpenseAmount, types, useExpenseHistory, type Loade
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-export function Expenses({ vehicle, expenses, search }: {
-  vehicle: Vehicle, expenses: ReturnType<typeof useExpenseHistory>, search: string
+export function Expenses({ vehicle, expenses, search, detailRows }: {
+  vehicle: Vehicle, expenses: ReturnType<typeof useExpenseHistory>, search: string, detailRows: LoadedExpense[]
 }) {
   const { history, error, refresh } = expenses
   const params = new URLSearchParams(search)
@@ -43,9 +43,9 @@ export function Expenses({ vehicle, expenses, search }: {
         {monthToDate && <p>This month to date · <Link to={`/vehicles/${vehicle.id}/expenses`}>Show all dates</Link></p>}
       </div>
       {(error || unavailable.length > 0) && <p role="alert">Could not load {error ? 'all' : unavailable.join(', ')} expenses. <button className="secondary" onClick={refresh}>Retry</button></p>}
-      {!error && (!rows ? <LoadingRows label="Loading expenses…"/> :
+      {(!error || Boolean(rows?.length)) && (!rows ? <LoadingRows label="Loading expenses…"/> :
         !all && unavailable.length && !rows.length ? null :
-        rows.length ? <ExpenseList rows={rows} partial={unavailable.length > 0} unit={odometerUnit(vehicle)}/> :
+        rows.length ? <ExpenseList rows={rows} detailRows={detailRows} partial={unavailable.length > 0} unit={odometerUnit(vehicle)}/> :
         all ? <p>{unavailable.length ? 'No entries in the available categories.' : monthToDate ? 'No expenses so far this month.' : 'No expenses yet.'}</p> :
         <div className="panel-card expense-empty"><p>No {category.toLowerCase()} expenses yet.</p>
           <button onClick={() => chooseCategory('All')}>Show all expenses</button>
@@ -53,19 +53,21 @@ export function Expenses({ vehicle, expenses, search }: {
     </div>
 }
 
-function ExpenseList({ rows, partial, unit }: { rows: LoadedExpense[], partial: boolean, unit: string }) {
+function ExpenseList({ rows, detailRows, partial, unit }: {
+  rows: LoadedExpense[], detailRows: LoadedExpense[], partial: boolean, unit: string
+}) {
   const sections = new Map<string, { entries: LoadedExpense[], cents: number }>()
   for (const row of rows) {
     const month = row.calendarDate.slice(0, 7)
     const section = sections.get(month) ?? { entries: [], cents: 0 }
     section.entries.push(row)
-    if (!row.pendingConfirmation) section.cents += row.cents
+    if (!row.pendingConfirmation && !row.syncStatus) section.cents += row.cents
     sections.set(month, section)
   }
   return <>{Array.from(sections, ([month, { entries, cents }]) => <section className="expense-section" key={month}>
     <h3><span>{month ? monthName.format(new Date(month + '-01')) : 'Unknown date'}</span>{' '}
-      <span className="expense-total">{partial || entries.some(row => row.pendingConfirmation) ? 'Partial total' : 'Total'} {formatExpenseAmount(cents)}</span>
+      <span className="expense-total">{partial || entries.some(row => row.pendingConfirmation || row.syncStatus) ? 'Partial total' : 'Total'} {formatExpenseAmount(cents)}</span>
     </h3>
-    <ExpenseActivity rows={entries} unit={unit} showNotes/>
+    <ExpenseActivity rows={entries} detailRows={detailRows} unit={unit} showNotes/>
   </section>)}</>
 }

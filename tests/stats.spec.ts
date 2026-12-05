@@ -160,7 +160,7 @@ test('labels partial spending and recalculates after Retry, save and pull-to-ref
   await page.getByRole('button', { name: 'Add expense' }).click()
   await page.getByLabel('Expense type').selectOption('Service')
   await page.getByLabel('Total cost').fill('10.01')
-  await page.getByLabel('Odometer or hours').fill('146849')
+  await page.getByLabel('Odometer (km)').fill('146849')
   await page.getByLabel('Description').fill('New service')
   await page.getByRole('button', { name: 'Save expense' }).click()
   await expect(page.getByText('Expense saved.')).toBeVisible()

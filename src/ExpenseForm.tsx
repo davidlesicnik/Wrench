@@ -9,7 +9,8 @@ function formValues(form: HTMLFormElement) {
   return JSON.stringify(Array.from(new FormData(form)))
 }
 
-export function ExpenseForm({ url, close, saved, linked, enqueue }: {
+export function ExpenseForm({ url, close, saved, linked, enqueue, unit }: {
+  unit: string
   enqueue?: (body: ExpenseInput) => Promise<void>
   url?: string, close: () => void, saved: () => void,
   linked?: { description: string, fields: ReactNode, submit: (form: FormData) => Promise<void> }
@@ -25,37 +26,13 @@ export function ExpenseForm({ url, close, saved, linked, enqueue }: {
   const initialValues = useRef('')
   const previousFocus = useRef<HTMLElement | null>(null)
   const keepEditing = useRef<HTMLButtonElement>(null)
-  const { dialog, swipe, dismiss, isClosing } = usePanelSheet(() => requestDismiss(true))
+  const { dialog, swipe, dismiss, isClosing } = usePanelSheet(() => requestDismiss(true), '.editor-fields')
 
   useEffect(() => {
     const sheet = dialog.current!
-    const viewport = window.visualViewport
-    const fields = sheet.querySelector<HTMLDivElement>('.editor-fields')!
-    const updateViewport = () => {
-      if (!viewport) return
-      sheet.style.setProperty('--sheet-viewport-height', `${viewport.height}px`)
-      sheet.style.setProperty('--sheet-viewport-top', `${viewport.offsetTop}px`)
-      const focused = document.activeElement
-      if (focused instanceof HTMLElement && fields.contains(focused)) {
-        const fieldBounds = focused.getBoundingClientRect()
-        const scrollBounds = fields.getBoundingClientRect()
-        if (fieldBounds.bottom > scrollBounds.bottom || fieldBounds.top < scrollBounds.top) {
-          fields.scrollTop += fieldBounds.top < scrollBounds.top
-            ? fieldBounds.top - scrollBounds.top - 8
-            : fieldBounds.bottom - scrollBounds.bottom + 8
-        }
-      }
-    }
     initialValues.current = formValues(form.current!)
     sheet.showModal()
-    updateViewport()
-    viewport?.addEventListener('resize', updateViewport)
-    viewport?.addEventListener('scroll', updateViewport)
-    return () => {
-      viewport?.removeEventListener('resize', updateViewport)
-      viewport?.removeEventListener('scroll', updateViewport)
-      sheet.close()
-    }
+    return () => sheet.close()
   }, [])
   useLayoutEffect(() => {
     if (confirmDiscard) {
@@ -127,7 +104,7 @@ export function ExpenseForm({ url, close, saved, linked, enqueue }: {
       setBusy(false)
     }
   }
-  return <dialog ref={dialog} className="panel-dialog expense-editor"
+  return <dialog ref={dialog} className="panel-dialog editor-sheet expense-editor"
     aria-labelledby={confirmDiscard || removal ? 'discard-title' : 'expense-title'} onCancel={event => {
       event.preventDefault()
       if (isClosing()) return
@@ -149,8 +126,9 @@ export function ExpenseForm({ url, close, saved, linked, enqueue }: {
           setType(event.target.value)
         }}>{types.map(t => <option key={t}>{t}</option>)}</select></label>}
         <label>Date<input type="date" name="date" defaultValue={today} required/></label>
-        <label>Total cost<input type="number" inputMode="decimal" min="0" step=".01" name="cost" required/></label>
-        {type !== 'Tax' && <label>Odometer or hours<input type="number" inputMode="numeric" min="0" step="1" name="odometer" required/></label>}
+        <label>Total cost<input type="number" inputMode="decimal" min="0" step=".01" name="cost" placeholder="0.00" required/></label>
+        {type !== 'Tax' && <label>{unit === 'h' ? 'Operating hours (h)' : `Odometer (${unit})`}
+          <input type="number" inputMode="numeric" min="0" step="1" name="odometer" placeholder="0" required/></label>}
         {type === 'Fuel'
           ? <label>Fuel consumed<input type="number" inputMode="decimal" min=".001" step=".001" name="fuelConsumed" required/></label>
           : <label>Description<input name="description" defaultValue={linked?.description} required/></label>}

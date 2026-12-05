@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatExpenseAmount } from './expenseHistory'
-import { entryName, type Draft, type Entry, type OfflineEntries } from './offlineEntries'
+import { entryName, entryStatus, type Draft, type Entry, type OfflineEntries } from './offlineEntries'
 
 export function OfflineActivity({ data, kind }: { data: OfflineEntries, kind: Draft['kind'] }) {
   const [error, setError] = useState('')
@@ -21,10 +21,7 @@ export function OfflineActivity({ data, kind }: { data: OfflineEntries, kind: Dr
         <strong>{entryName(entry)}</strong>
         <span className="maintenance-work-status" role="status"
           data-status={entry.phase === 'review' || entry.phase === 'rejected' ? 'review'
-            : entry.phase === 'saved' ? 'synced' : entry.phase === 'sending' ? 'syncing' : 'saved'}>{{
-          queued: 'Pending sync', sending: 'Syncing', saved: 'Synced · Refresh pending',
-          review: 'Upload unconfirmed', rejected: 'Rejected by LubeLogger'
-        }[entry.phase]}</span>
+            : entry.phase === 'saved' ? 'synced' : entry.phase === 'sending' ? 'syncing' : 'saved'}>{entryStatus[entry.phase]}</span>
       </div>
       <p className="home-note">{entry.kind === 'expenses' ?
         `${entry.body.type} · ${formatExpenseAmount(Math.round(Number(entry.body.cost) * 100))} · ${entry.body.date}` :
@@ -37,6 +34,8 @@ export function OfflineActivity({ data, kind }: { data: OfflineEntries, kind: Dr
           <button className="secondary" onClick={() => resolve(entry, true)}>Retry upload</button>}
         {['queued', 'review', 'rejected'].includes(entry.phase) &&
           <button className="secondary" onClick={() => resolve(entry, false)}>Remove from queue</button>}
+        {entry.kind === 'expenses' && entry.phase === 'saved' &&
+          <button className="secondary" onClick={() => resolve(entry, false)}>Dismiss synced entry</button>}
       </div>
     </article>)}
   </section>
