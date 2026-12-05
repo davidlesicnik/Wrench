@@ -4,6 +4,56 @@ import { expect, firefox, test } from '@playwright/test'
 
 test.use({ serviceWorkers: 'allow' })
 
+test('shows the saved car photo on reopen while an older copy refreshes', async ({ context, page, baseURL }) => {
+  const photoPath = '/api/vehicles/1/photo'
+  let pausePhoto = false
+  let releasePhoto!: () => void
+  const paused = new Promise<void>(resolve => { releasePhoto = resolve })
+  const proxy = createServer(async (incoming, outgoing) => {
+    if (pausePhoto && incoming.url === photoPath) await paused
+    const upstream = proxyRequest(new URL(incoming.url!, baseURL), { headers: incoming.headers }, response => {
+      outgoing.writeHead(response.statusCode!, response.headers)
+      response.pipe(outgoing)
+    })
+    upstream.on('error', () => outgoing.destroy())
+    incoming.pipe(upstream)
+  })
+  await once(proxy.listen(0, '127.0.0.1'), 'listening')
+  const address = proxy.address()
+  if (!address || typeof address === 'string') throw new Error('Loopback proxy did not start.')
+  const url = `http://127.0.0.1:${address.port}`
+  try {
+    await page.goto(url)
+    await expect(page.getByText('Ready for offline use')).toBeVisible()
+    const garagePhoto = page.getByRole('link', { name: /Example Tourer/ }).locator('img')
+    await expect.poll(() => garagePhoto.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+    await page.evaluate(async path => {
+      const name = (await caches.keys()).find(key => key.startsWith('wrench-offline-data-'))!
+      const cache = await caches.open(name)
+      const photo = (await cache.match(path))!
+      const headers = new Headers(photo.headers)
+      headers.set('X-Wrench-Saved-At', '0')
+      await cache.put(path, new Response(photo.body, { headers }))
+    }, photoPath)
+    await page.close()
+    pausePhoto = true
+
+    const reopened = await context.newPage()
+    await reopened.goto(url + '/vehicles/1/home', { waitUntil: 'domcontentloaded' })
+    const photo = reopened.locator('.home-vehicle-photo')
+    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+
+    releasePhoto()
+    await expect.poll(() => reopened.evaluate(async path => {
+      const photo = await caches.match(path)
+      return Number(photo?.headers.get('X-Wrench-Saved-At'))
+    }, photoPath)).toBeGreaterThan(0)
+  } finally {
+    releasePhoto()
+    await once(proxy.close(), 'close')
+  }
+})
+
 test('downloads by default, reopens offline, and syncs expenses and reminders', async ({ context, page, request, browserName }) => {
   const name = `Offline reminder ${browserName}`
   const note = `Offline fuel ${browserName}`
