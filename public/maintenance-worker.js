@@ -2,10 +2,12 @@ const shellName = 'wrench-shell-' + build.version
 const accessName = 'wrench-offline-access-v1'
 const accessKey = '/__wrench-offline/access'
 const accessDuration = 7 * 24 * 60 * 60 * 1000
+const photoMaxAge = 5 * 60 * 1000
 const garagePath = '/api/vehicles'
 const sessionPath = '/api/session'
 const vehicleData = /^\/api\/vehicles\/[1-9]\d*\/(expenses|reminders|odometer|photo)$/
 const appRoute = /^\/(?:garage|login|vehicles\/[1-9]\d*\/(?:home|expenses|stats|maintenance))?$/
+const garageClients = new Map()
 
 self.addEventListener('install', event => event.waitUntil((async () => {
   const shell = await caches.open(shellName)
@@ -50,6 +52,7 @@ async function notifyAccessChanged() {
 }
 
 async function revokeAccess() {
+  garageClients.clear()
   const access = await readAccess()
   if (!access) return
   await (await caches.open(accessName)).delete(accessKey)
@@ -93,7 +96,7 @@ async function cachedResponse(request, path, navigation, owner) {
   return (await (await caches.open(dataName(access))).match(path)) ?? Response.error()
 }
 
-async function handleFetch(request, path, navigation) {
+async function handleFetch(request, path, navigation, garageClient) {
   const liveOnly = path === sessionPath
   if (request.headers.has('X-Wrench-Offline-Only')) return cachedResponse(request, path, navigation)
   let response
@@ -125,10 +128,19 @@ async function handleFetch(request, path, navigation) {
           await revokeAccess()
           return false
         }
+        if (response.status === 404 && path.endsWith('/photo')) {
+          await (await caches.open(dataName(access))).delete(path)
+        }
         if (liveOnly || !response.ok) return false
         await saveData(access, path, response)
         if (path !== garagePath || !access.ready) return false
         await storeAccess({ ...access, expires: Date.now() + accessDuration })
+        if (garageClient) {
+          const clients = await self.clients.matchAll({ type: 'window' })
+          const open = new Set(clients.map(client => client.id))
+          for (const id of garageClients.keys()) if (!open.has(id)) garageClients.delete(id)
+          garageClients.set(garageClient, owner)
+        }
         return true
       })
       if (ready) {
@@ -143,6 +155,18 @@ async function handleFetch(request, path, navigation) {
   return response
 }
 
+function respondWithPhoto(event, path, owner) {
+  const cached = cachedResponse(event.request, path, false, owner).catch(() => Response.error())
+  const live = cached.then(response => {
+    const savedAt = Number(response.headers.get('X-Wrench-Saved-At'))
+    if (response.type === 'error' || Date.now() - savedAt >= photoMaxAge) {
+      return handleFetch(event.request, path, false)
+    }
+  })
+  event.waitUntil(live)
+  event.respondWith(cached.then(response => response.type === 'error' ? live : response))
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request
   const url = new URL(request.url)
@@ -150,7 +174,12 @@ self.addEventListener('fetch', event => {
   const navigation = request.mode === 'navigate'
   const path = url.pathname
   if (navigation ? !appRoute.test(path) : !build.precache.includes(path) && path !== garagePath && path !== sessionPath && !vehicleData.test(path)) return
-  event.respondWith(handleFetch(request, path, navigation))
+  const garageClient = path === garagePath && event.clientId
+  if (garageClient) garageClients.delete(garageClient)
+  // Use saved photos only after this document has loaded an authorized garage online.
+  const owner = request.destination === 'image' && path.endsWith('/photo') && garageClients.get(event.clientId)
+  if (owner) respondWithPhoto(event, path, owner)
+  else event.respondWith(handleFetch(request, path, navigation, garageClient))
 })
 
 async function downloadGarage(expected) {
